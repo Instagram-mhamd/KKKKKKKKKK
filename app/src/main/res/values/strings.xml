@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">القرآن الكريم</string>
+    <string name="sadaqah_button">تم تطويره صدقة جارية من قبل ABDULRAHMAN DAWOOD</string>
+    <string name="notification_channel_khatmah">تذكير الورد اليومي</string>
+    <string name="notification_channel_khatmah_desc">إشعارات محلية يومية للتذكير بورد الختمة</string>
+    <string name="share_app_link">https://github.com/abdulrahmandawood/AlQuranAlKareem</string>
+</resources>

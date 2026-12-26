@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>القرآن الكريم — تحميل تطبيق الأندرويد</title>
+    <meta name="description" content="حمّل تطبيق القرآن الكريم للأندرويد مجاناً — قراءة كاملة بدون إنترنت مع التفسير الميسر والتلاوة الصوتية والأذكار والمسبحة ومتتبع الختمة." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --bg: #f7f4ec;
+        --surface: #ffffff;
+        --surface-warm: #fbf5e6;
+        --ink: #1e211c;
+        --muted: #5d6058;
+        --emerald: #0f5132;
+        --emerald-dark: #0a3c24;
+        --gold: #9a7014;
+        --border: rgba(30, 33, 28, 0.11);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Cairo", system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.75;
+      }
+      .container {
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+      header {
+        border-bottom: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(8px);
+        position: sticky;
+        top: 0;
+        z-index: 20;
+      }
+      .nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 0;
+        gap: 16px;
+      }
+      .brand {
+        font-family: "Amiri Quran", serif;
+        font-size: 1.6rem;
+        color: var(--emerald);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .nav-meta {
+        font-size: 0.85rem;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .hero {
+        padding: 64px 0 48px;
+        text-align: center;
+      }
+      .kicker {
+        font-size: 0.9rem;
+        color: var(--gold);
+        font-weight: 700;
+        margin: 0 0 12px;
+      }
+      h1 {
+        font-size: clamp(2.1rem, 5vw, 3.6rem);
+        margin: 0 0 16px;
+        color: var(--ink);
+        line-height: 1.25;
+      }
+      .lead {
+        max-width: 680px;
+        margin: 0 auto 30px;
+        color: var(--muted);
+        font-size: 1.08rem;
+      }
+      .download-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        background: var(--emerald);
+        color: #fff;
+        text-decoration: none;
+        padding: 16px 34px;
+        border-radius: 14px;
+        font-weight: 700;
+        font-size: 1.12rem;
+        box-shadow: 0 10px 26px rgba(15, 81, 50, 0.2);
+        transition: transform 180ms ease, background 180ms ease;
+      }
+      .download-btn:hover {
+        background: var(--emerald-dark);
+        transform: translateY(-2px);
+      }
+      .version-note {
+        margin-top: 12px;
+        font-size: 0.86rem;
+        color: var(--muted);
+      }
+      .sadaqah-banner {
+        margin: 36px auto 0;
+        max-width: 720px;
+        background: var(--surface-warm);
+        border: 1px solid rgba(154, 112, 20, 0.35);
+        border-radius: 16px;
+        padding: 20px 24px;
+      }
+      .sadaqah-btn {
+        background: var(--emerald);
+        color: #fff;
+        border: none;
+        border-radius: 12px;
+        padding: 13px 22px;
+        font-family: inherit;
+        font-size: 0.98rem;
+        font-weight: 700;
+        cursor: pointer;
+        width: 100%;
+        max-width: 520px;
+      }
+      .sadaqah-btn:hover {
+        background: var(--emerald-dark);
+      }
+      .share-row {
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+      }
+      .outline-btn {
+        background: #fff;
+        color: var(--ink);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px 18px;
+        font-family: inherit;
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .features {
+        padding: 40px 0 56px;
+        border-top: 1px solid var(--border);
+      }
+      .features h2 {
+        text-align: center;
+        font-size: 1.7rem;
+        margin: 0 0 28px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 20px;
+      }
+      .card h3 {
+        margin: 0 0 6px;
+        font-size: 1.05rem;
+        color: var(--emerald);
+      }
+      .card p {
+        margin: 0;
+        font-size: 0.93rem;
+        color: var(--muted);
+      }
+      .steps {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px;
+        margin-bottom: 48px;
+      }
+      .steps h2 {
+        margin: 0 0 12px;
+        font-size: 1.25rem;
+      }
+      .steps ol {
+        margin: 0;
+        padding-right: 20px;
+        color: var(--muted);
+      }
+      footer {
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+        padding: 28px 0;
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      dialog {
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        max-width: 480px;
+        width: calc(100% - 32px);
+        padding: 26px;
+        background: var(--surface-warm);
+        color: var(--ink);
+        text-align: center;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+      }
+      dialog::backdrop {
+        background: rgba(10, 14, 10, 0.55);
+      }
+      dialog h3 {
+        color: var(--emerald);
+        margin: 0 0 12px;
+      }
+      .toast {
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--ink);
+        color: #fff;
+        padding: 10px 20px;
+        border-radius: 10px;
+        font-size: 0.9rem;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container nav">
+        <a href="./" class="brand">القرآن الكريم</a>
+        <span class="nav-meta">الإصدار 1.0.0 · أندرويد 7.0 فأحدث · مجاني بدون إعلانات</span>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <p class="kicker">تطبيق أندرويد أصلي يعمل بدون إنترنت</p>
+        <h1>القرآن الكريم بين يديك<br />بوضوح المصحف الورقي</h1>
+        <p class="lead">
+          مصحف متكامل مبني بلغة Kotlin و Jetpack Compose يجمع الرسم العثماني، التفسير الميسر، التلاوة الصوتية، البحث الذكي، الفواصل الملونة، المسبحة، الأذكار، ومتتبع الختمة مع حفظ محلي 100% على جهازك.
+        </p>
+
+        <a class="download-btn" href="./downloads/AlQuranAlKareem.apk" download>
+          <span aria-hidden="true">⬇</span>
+          <span>تحميل تطبيق الأندرويد (APK)</span>
+        </a>
+        <div class="version-note">
+          ملف مباشر: AlQuranAlKareem.apk · الإصدار 1.0.0 · الحزمة: com.abdulrahmandawood.quran
+        </div>
+
+        <div class="sadaqah-banner">
+          <button type="button" class="sadaqah-btn" id="openSadaqahTop">
+            تم تطويره صدقة جارية من قبل ABDULRAHMAN DAWOOD
+          </button>
+          <div class="share-row">
+            <button type="button" class="outline-btn" id="sharePageBtn">مشاركة رابط الصفحة</button>
+            <button type="button" class="outline-btn" id="copyPageBtn">نسخ رابط التحميل</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="features">
+        <h2>مميزات التطبيق</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>1. مصحف 604 صفحة يعمل بدون إنترنت</h3>
+            <p>تصفح أفقي سلس من اليمين إلى اليسار مع حفظ تلقائي لكل صفحة وتنزيل المصحف والتفسير كاملاً دفعة واحدة.</p>
+          </article>
+          <article class="card">
+            <h3>2. التفسير الميسر والبحث الذكي</h3>
+            <p>عرض التفسير الميسر لكل آية مع إمكانية التنقل بين الآيات، وبحث فوري بالتشكيل أو بدون تشكيل في قاعدة البيانات المحلية.</p>
+          </article>
+          <article class="card">
+            <h3>3. تلاوة صوتية وتحفيظ</h3>
+            <p>استماع لكل آية أو سورة بصوت العفاسي والحصري والمنشاوي والسديس مع خيار التكرار وتحميل السور للاستماع بدون إنترنت.</p>
+          </article>
+          <article class="card">
+            <h3>4. فواصل وملاحظات ومشاركة بطاقات</h3>
+            <p>فاصل الختمة، فواصل ملونة للحفظ والمراجعة والتدبر، خواطر شخصية محفوظة محلياً، وتوليد صورة بطاقة قرآنية للمشاركة.</p>
+          </article>
+          <article class="card">
+            <h3>5. أدوات المسلم اليومية</h3>
+            <p>متتبع الختمة مع إشعار تذكير يومي محلي، مسبحة إلكترونية بالاهتزاز، وأذكار الصباح والمساء وما بعد الصلاة.</p>
+          </article>
+          <article class="card">
+            <h3>6. ثلاث مظاهر مريحة للعين</h3>
+            <p>وضع نهاري أبيض، وضع ورقي دافئ بلون ورق المصحف الكريمي، ووضع ليلي داكن AMOLED مع تحكم كامل في حجم وتباعد الخط.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="steps">
+        <h2>طريقة التثبيت على هاتف أندرويد</h2>
+        <ol>
+          <li>اضغط على زر "تحميل تطبيق الأندرويد (APK)" بالأعلى.</li>
+          <li>افتح ملف <strong>AlQuranAlKareem.apk</strong> بعد انتهاء التحميل.</li>
+          <li>فعّل خيار "السماح بالتثبيت من هذا المصدر" عند الطلب، ثم اضغط "تثبيت".</li>
+          <li>افتح التطبيق وابدأ القراءة مباشرةً أو حمّل المصحف كاملاً للعمل بدون إنترنت.</li>
+        </ol>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container">
+        <p style="margin-bottom: 12px;">
+          <button type="button" class="sadaqah-btn" id="openSadaqahFooter" style="width:auto; padding:10px 20px;">
+            تم تطويره صدقة جارية من قبل ABDULRAHMAN DAWOOD
+          </button>
+        </p>
+        <p style="margin: 0;">تطبيق القرآن الكريم — مجاني بالكامل بدون إعلانات أو تتبع · الإصدار 1.0.0</p>
+      </div>
+    </footer>
+
+    <dialog id="sadaqahDialog">
+      <h3>صدقة جارية لوجه الله تعالى</h3>
+      <p>
+        اللهم اجعل هذا العمل خالصاً لوجهك الكريم، وتقبله صدقة جارية عن
+        <strong>ABDULRAHMAN DAWOOD</strong> وعن والديه وعن جميع المسلمين والمسلمات الأحياء منهم والأموات.
+      </p>
+      <p style="color: var(--gold); font-weight: 700;">
+        اللهم اغفر لهم وارحمهم، واجعل القرآن الكريم ربيع قلوبنا ونور صدورنا.
+      </p>
+      <div class="share-row" style="margin-top: 18px;">
+        <button type="button" class="sadaqah-btn" id="dialogShareBtn" style="width:auto;">مشاركة التطبيق كصدقة جارية</button>
+        <button type="button" class="outline-btn" id="dialogCopyBtn">نسخ رابط المشاركة</button>
+        <button type="button" class="outline-btn" id="closeDialogBtn">إغلاق</button>
+      </div>
+    </dialog>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+      const dialog = document.getElementById("sadaqahDialog");
+      const toast = document.getElementById("toast");
+
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.style.display = "block";
+        setTimeout(() => { toast.style.display = "none"; }, 2600);
+      }
+
+      async function shareApp() {
+        const shareData = {
+          title: "القرآن الكريم — تطبيق أندرويد",
+          text: "تطبيق القرآن الكريم (صدقة جارية من قبل ABDULRAHMAN DAWOOD) — تحميل مباشر:",
+          url: window.location.href
+        };
+        if (navigator.share) {
+          try {
+            await navigator.share(shareData);
+            return;
+          } catch (_) {}
+        }
+        copyLink();
+      }
+
+      async function copyLink() {
+        try {
+          await navigator.clipboard.writeText(window.location.href);
+          showToast("تم نسخ رابط المشاركة");
+        } catch (_) {
+          showToast("تعذر النسخ التلقائي — انسخ الرابط من شريط العنوان");
+        }
+      }
+
+      document.getElementById("openSadaqahTop").addEventListener("click", () => dialog.showModal());
+      document.getElementById("openSadaqahFooter").addEventListener("click", () => dialog.showModal());
+      document.getElementById("closeDialogBtn").addEventListener("click", () => dialog.close());
+      document.getElementById("sharePageBtn").addEventListener("click", shareApp);
+      document.getElementById("copyPageBtn").addEventListener("click", copyLink);
+      document.getElementById("dialogShareBtn").addEventListener("click", shareApp);
+      document.getElementById("dialogCopyBtn").addEventListener("click", copyLink);
+    </script>
+  </body>
+</html>

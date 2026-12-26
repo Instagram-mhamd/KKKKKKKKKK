@@ -1,0 +1,6 @@
+{
+  "name": "القرآن الكريم",
+  "description": "تطبيق أندرويد أصلي متكامل (Kotlin & Jetpack Compose) لقراءة القرآن الكريم بدون إنترنت مع التفسير الميسر والتلاوة الصوتية وأدوات المسلم، جاهز للتصدير والبناء عبر GitHub Actions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

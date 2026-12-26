@@ -1,0 +1,83 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --canvas: #f8f7f3;
+    --surface: #ffffff;
+    --surface-subtle: #f1efe9;
+    --ink: #1a1d1a;
+    --ink-muted: #5a605a;
+    --hairline: rgba(26, 29, 26, 0.1);
+    --accent: #0f5132;
+    --accent-hover: #0a3c24;
+    --accent-gold: #9a7014;
+    --accent-soft: #e9f2ec;
+  }
+
+  .theme-sepia {
+    --canvas: #f4ebd8;
+    --surface: #fbf5e6;
+    --surface-subtle: #efe3cb;
+    --ink: #2c2416;
+    --ink-muted: #6e5f46;
+    --hairline: rgba(44, 36, 22, 0.14);
+    --accent: #14532d;
+    --accent-hover: #0d3b1f;
+    --accent-gold: #946811;
+    --accent-soft: #eadec5;
+  }
+
+  .dark {
+    --canvas: #050605;
+    --surface: #0e110f;
+    --surface-subtle: #161b17;
+    --ink: #eef0ed;
+    --ink-muted: #9aa39c;
+    --hairline: rgba(238, 240, 237, 0.12);
+    --accent: #2f9e66;
+    --accent-hover: #3cb378;
+    --accent-gold: #d4a644;
+    --accent-soft: #13251b;
+  }
+
+  html {
+    font-family: "Cairo", system-ui, -apple-system, sans-serif;
+    background-color: var(--canvas);
+    color: var(--ink);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    min-height: 100vh;
+  }
+}
+
+.font-quran {
+  font-family: "Amiri Quran", "Traditional Arabic", serif;
+}
+
+.font-mono-code {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes subtleFade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-subtle-fade {
+  animation: subtleFade 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
