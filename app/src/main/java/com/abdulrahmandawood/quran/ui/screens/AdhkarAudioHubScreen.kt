@@ -213,9 +213,7 @@ fun AdhkarAudioHubScreen(
                 observeTasbeeh = observeTasbeeh,
                 onSaveTasbeeh = onSaveTasbeeh
             )
-            return
-        }
-
+        } else {
         val category = when (subTab) {
             0 -> DhikrCategory.MORNING
             1 -> DhikrCategory.EVENING
@@ -438,6 +436,7 @@ fun AdhkarAudioHubScreen(
                 }
                 Spacer(modifier = Modifier.height(14.dp))
             }
+        }
         }
     }
 }

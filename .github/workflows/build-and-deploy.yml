@@ -81,13 +81,26 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           mkdir -p public/downloads
+          set +e
           if [ "$BUILD_MODE" = "release" ]; then
-            ./gradlew assembleRelease --no-daemon --stacktrace
+            ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+            BUILD_EXIT=${PIPESTATUS[0]}
+          else
+            ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+            BUILD_EXIT=${PIPESTATUS[0]}
+          fi
+          set -e
+          if [ "$BUILD_EXIT" -ne 0 ]; then
+            grep -E '^e: |FAILURE:|^\* What went wrong:|Caused by:|Execution failed for task' "$RUNNER_TEMP/gradle.log" | head -n 20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$BUILD_EXIT"
+          fi
+          if [ "$BUILD_MODE" = "release" ]; then
             cp app/build/outputs/apk/release/app-release.apk public/downloads/AlQuranAlKareem.apk
             APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
             "$APKSIGNER" verify --print-certs public/downloads/AlQuranAlKareem.apk
           else
-            ./gradlew assembleDebug --no-daemon --stacktrace
             cp app/build/outputs/apk/debug/app-debug.apk public/downloads/AlQuranAlKareem.apk
           fi
           ls -lh public/downloads/AlQuranAlKareem.apk
