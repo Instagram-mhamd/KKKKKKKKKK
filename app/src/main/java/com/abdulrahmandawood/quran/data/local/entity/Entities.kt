@@ -98,3 +98,11 @@ data class TasbeehEntity(
     val count: Int,
     val updatedAt: Long
 )
+
+@Entity(tableName = "khatmah_history")
+data class KhatmahHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val totalDaysPlanned: Int,
+    val startedAtMillis: Long,
+    val completedAtMillis: Long
+)

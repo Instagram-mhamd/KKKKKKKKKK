@@ -7,6 +7,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.abdulrahmandawood.quran.domain.model.AudioPlaybackState
+import com.abdulrahmandawood.quran.domain.model.Ayah
 import com.abdulrahmandawood.quran.domain.model.Reciter
 import com.abdulrahmandawood.quran.domain.repository.QuranRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +23,10 @@ class QuranAudioPlayer(
     private val exoPlayer: ExoPlayer = ExoPlayer.Builder(context.applicationContext).build()
     private val _state = MutableStateFlow(AudioPlaybackState())
     val state: StateFlow<AudioPlaybackState> = _state.asStateFlow()
+
+    // Ordered queue of (surah, ayah) pairs so full pages spanning multiple surahs play smoothly
+    private var playbackQueue: List<Pair<Int, Int>> = emptyList()
+    private var queueIndex: Int = 0
 
     init {
         exoPlayer.addListener(object : Player.Listener {
@@ -43,7 +48,7 @@ class QuranAudioPlayer(
                     it.copy(
                         isPlaying = false,
                         isBuffering = false,
-                        errorMessage = "تعذر تشغيل التلاوة — تحقق من الاتصال أو حمّل السورة للاستماع بدون إنترنت"
+                        errorMessage = "تعذر تشغيل التلاوة حالياً — تحقق من اتصال الإنترنت أو حمّل السورة للاستماع بدون اتصال"
                     )
                 }
             }
@@ -58,19 +63,43 @@ class QuranAudioPlayer(
         rangeEnd: Int = ayah,
         repeatTotal: Int = 1
     ) {
+        val safeEnd = rangeEnd.coerceAtLeast(rangeStart)
+        playbackQueue = (rangeStart..safeEnd).map { surah to it }
+        queueIndex = 0
         _state.update {
             it.copy(
                 currentSurah = surah,
-                currentAyah = ayah,
+                currentAyah = rangeStart,
                 rangeStartAyah = rangeStart,
-                rangeEndAyah = rangeEnd.coerceAtLeast(rangeStart),
+                rangeEndAyah = safeEnd,
                 repeatTotal = repeatTotal.coerceIn(1, 20),
                 repeatCompleted = 0,
                 reciter = reciter,
                 errorMessage = null
             )
         }
-        startPlayback(surah, ayah, reciter)
+        startPlayback(surah, rangeStart, reciter)
+    }
+
+    fun playPageQueue(ayahs: List<Ayah>, reciter: Reciter, repeatTotal: Int = 1) {
+        if (ayahs.isEmpty()) return
+        playbackQueue = ayahs.map { it.surah to it.ayah }
+        queueIndex = 0
+        val first = playbackQueue.first()
+        val last = playbackQueue.last()
+        _state.update {
+            it.copy(
+                currentSurah = first.first,
+                currentAyah = first.second,
+                rangeStartAyah = first.second,
+                rangeEndAyah = last.second,
+                repeatTotal = repeatTotal.coerceIn(1, 20),
+                repeatCompleted = 0,
+                reciter = reciter,
+                errorMessage = null
+            )
+        }
+        startPlayback(first.first, first.second, reciter)
     }
 
     private fun startPlayback(surah: Int, ayah: Int, reciter: Reciter) {
@@ -85,20 +114,24 @@ class QuranAudioPlayer(
 
     private fun onAyahEnded() {
         val s = _state.value
-        val nextAyahInRange = if (s.currentAyah < s.rangeEndAyah) s.currentAyah + 1 else null
-        if (nextAyahInRange != null) {
-            _state.update { it.copy(currentAyah = nextAyahInRange) }
-            startPlayback(s.currentSurah, nextAyahInRange, s.reciter)
+        if (queueIndex + 1 < playbackQueue.size) {
+            queueIndex++
+            val (nextSurah, nextAyah) = playbackQueue[queueIndex]
+            _state.update { it.copy(currentSurah = nextSurah, currentAyah = nextAyah) }
+            startPlayback(nextSurah, nextAyah, s.reciter)
         } else {
             val completed = s.repeatCompleted + 1
-            if (completed < s.repeatTotal) {
+            if (completed < s.repeatTotal && playbackQueue.isNotEmpty()) {
+                queueIndex = 0
+                val (startSurah, startAyah) = playbackQueue[0]
                 _state.update {
                     it.copy(
-                        currentAyah = s.rangeStartAyah,
+                        currentSurah = startSurah,
+                        currentAyah = startAyah,
                         repeatCompleted = completed
                     )
                 }
-                startPlayback(s.currentSurah, s.rangeStartAyah, s.reciter)
+                startPlayback(startSurah, startAyah, s.reciter)
             } else {
                 _state.update { it.copy(isPlaying = false, repeatCompleted = completed) }
             }

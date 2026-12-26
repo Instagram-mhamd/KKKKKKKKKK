@@ -1,6 +1,7 @@
 package com.abdulrahmandawood.quran.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,19 +47,30 @@ fun SadaqahJariyahButton(
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = palette.accent.copy(alpha = 0.08f),
-        border = BorderStroke(1.dp, palette.gold.copy(alpha = 0.5f))
+        shape = RoundedCornerShape(16.dp),
+        color = palette.surface,
+        border = BorderStroke(1.2.dp, palette.gold.copy(alpha = 0.6f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            palette.accent.copy(alpha = 0.08f),
+                            palette.goldSoft,
+                            palette.accent.copy(alpha = 0.08f)
+                        )
+                    )
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = Icons.Default.Favorite,
                 contentDescription = null,
-                tint = palette.gold
+                tint = palette.gold,
+                modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
@@ -100,7 +114,7 @@ fun SadaqahJariyahDialog(
             ) {
                 Text(
                     text = "اللهم اجعل هذا العمل خالصاً لوجهك الكريم، وتقبله صدقة جارية عن ABDULRAHMAN DAWOOD وعن والديه وعن جميع المسلمين والمسلمات الأحياء منهم والأموات.",
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 24.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 25.sp),
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(12.dp))
@@ -109,7 +123,7 @@ fun SadaqahJariyahDialog(
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = palette.gold,
                         fontWeight = FontWeight.SemiBold,
-                        lineHeight = 23.sp
+                        lineHeight = 24.sp
                     ),
                     textAlign = TextAlign.Center
                 )
@@ -118,7 +132,7 @@ fun SadaqahJariyahDialog(
                     onClick = { ShareHelper.shareText(context, shareMessage, "مشاركة التطبيق كصدقة جارية") },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Default.Share, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -129,7 +143,7 @@ fun SadaqahJariyahDialog(
                     onClick = { ShareHelper.copyText(context, "رابط التطبيق", QuranConstants.SHARE_APP_URL) },
                     modifier = Modifier.fillMaxWidth(),
                     border = BorderStroke(1.dp, palette.divider),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Default.ContentCopy, contentDescription = null, tint = palette.textPrimary)
                     Spacer(modifier = Modifier.width(8.dp))

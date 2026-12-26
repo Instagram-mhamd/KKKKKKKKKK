@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,10 +59,10 @@ fun AudioPlayerBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         color = palette.surface,
-        border = BorderStroke(1.dp, palette.divider),
-        shadowElevation = 2.dp
+        border = BorderStroke(1.dp, palette.gold.copy(alpha = 0.45f)),
+        shadowElevation = 4.dp
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(
@@ -73,20 +74,29 @@ fun AudioPlayerBar(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    IconButton(onClick = onTogglePlayPause) {
-                        if (state.isBuffering) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                color = palette.accent
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                contentDescription = if (state.isPlaying) "إيقاف مؤقت" else "تشغيل",
-                                tint = palette.accent
-                            )
+                    Surface(
+                        onClick = onTogglePlayPause,
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.accent,
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                            if (state.isBuffering) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (state.isPlaying) "إيقاف مؤقت" else "تشغيل",
+                                    tint = androidx.compose.ui.graphics.Color.White
+                                )
+                            }
                         }
                     }
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "سورة $surahName • آية ${ArabicNormalizer.toArabicDigits(state.currentAyah)}",
@@ -96,10 +106,10 @@ fun AudioPlayerBar(
                         )
                         TextButton(
                             onClick = { reciterMenuExpanded = true },
-                            modifier = Modifier.padding(0.dp)
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
                         ) {
                             Text(
-                                text = state.reciter.nameAr,
+                                text = "${state.reciter.nameAr} ▾",
                                 style = MaterialTheme.typography.labelMedium.copy(color = palette.accent),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -124,17 +134,17 @@ fun AudioPlayerBar(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onCycleRepeat) {
-                        Icon(Icons.Default.Repeat, contentDescription = "تكرار الآية", tint = palette.gold)
+                        Icon(Icons.Default.Repeat, contentDescription = "تكرار التلاوة", tint = palette.gold, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(3.dp))
                         Text(
                             text = "×${state.repeatTotal}",
-                            style = MaterialTheme.typography.labelMedium.copy(color = palette.textPrimary)
+                            style = MaterialTheme.typography.labelMedium.copy(color = palette.textPrimary, fontWeight = FontWeight.Bold)
                         )
                     }
                     IconButton(onClick = { onDownloadSurah(state.currentSurah) }) {
                         Icon(
                             Icons.Default.CloudDownload,
-                            contentDescription = "تحميل السورة للاستماع بدون إنترنت",
+                            contentDescription = "حفظ السورة للاستماع بدون إنترنت",
                             tint = palette.accent
                         )
                     }

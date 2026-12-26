@@ -21,9 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.abdulrahmandawood.quran.core.util.ArabicNormalizer
 import com.abdulrahmandawood.quran.domain.model.QuranTheme
 import com.abdulrahmandawood.quran.domain.model.ReaderSettings
 import com.abdulrahmandawood.quran.domain.model.Reciter
@@ -56,7 +58,7 @@ fun SettingsScreen(
 
         item {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = palette.surface,
                 border = BorderStroke(1.dp, palette.divider),
                 modifier = Modifier.fillMaxWidth()
@@ -76,7 +78,8 @@ fun SettingsScreen(
                                     modifier = Modifier.padding(vertical = 10.dp),
                                     textAlign = TextAlign.Center,
                                     style = MaterialTheme.typography.labelMedium.copy(
-                                        color = if (settings.theme == theme) androidx.compose.ui.graphics.Color.White else palette.textPrimary
+                                        color = if (settings.theme == theme) Color.White else palette.textPrimary,
+                                        fontWeight = if (settings.theme == theme) FontWeight.Bold else FontWeight.Normal
                                     )
                                 )
                             }
@@ -97,7 +100,7 @@ fun SettingsScreen(
 
         item {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = palette.surface,
                 border = BorderStroke(1.dp, palette.divider),
                 modifier = Modifier.fillMaxWidth()
@@ -129,20 +132,21 @@ fun SettingsScreen(
 
         item {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = palette.surface,
                 border = BorderStroke(1.dp, palette.divider),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("التخزين المحلي (Offline-First)", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    Text("القراءة بدون إنترنت", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                     Text(
-                        "الصفحات المحفوظة في قاعدة البيانات المحلية: $cachedPageCount / 604",
+                        "الصفحات المحفوظة على جهازك: ${ArabicNormalizer.toArabicDigits(cachedPageCount)} من ٦٠٤",
                         style = MaterialTheme.typography.bodyMedium.copy(color = palette.textMuted)
                     )
                     Button(
                         onClick = onStartOfflineDownload,
                         colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("تحميل المصحف والتفسير كاملاً")
@@ -153,15 +157,15 @@ fun SettingsScreen(
 
         item {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = palette.surface,
-                border = BorderStroke(1.dp, palette.divider),
+                border = BorderStroke(1.dp, palette.gold.copy(alpha = 0.4f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("حول التطبيق", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                     Text(
-                        "القرآن الكريم — الإصدار 1.0.0\nيعمل بدون أي خادم خاص مع حفظ محلي كامل للنص العثماني، التفسير الميسر، الفواصل، الملاحظات، وخطط الختمة.",
+                        "القرآن الكريم — رفيقك اليومي لقراءة كتاب الله وتدبره، مع التفسير الميسر، التلاوة الصوتية العذبة، متابعة الختمة، الأذكار، والمسبحة الإلكترونية. مجاني بالكامل وخالٍ من الإعلانات.",
                         style = MaterialTheme.typography.bodyMedium.copy(color = palette.textMuted)
                     )
                     Spacer(modifier = Modifier.height(6.dp))

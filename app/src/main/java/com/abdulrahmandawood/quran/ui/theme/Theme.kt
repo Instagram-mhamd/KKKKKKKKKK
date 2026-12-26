@@ -23,66 +23,64 @@ data class QuranColorPalette(
     val textPrimary: Color,
     val textMuted: Color,
     val accent: Color,
+    val accentDeep: Color,
     val gold: Color,
+    val goldSoft: Color,
     val divider: Color,
     val highlightAyah: Color
 )
 
 val LocalQuranPalette = staticCompositionLocalOf {
-    QuranColorPalette(
-        background = Color(0xFFF4EBD8),
-        surface = Color(0xFFFBF5E6),
-        surfaceVariant = Color(0xFFEFE3CB),
-        textPrimary = Color(0xFF2C2416),
-        textMuted = Color(0xFF6E5F46),
-        accent = Color(0xFF0F5132),
-        gold = Color(0xFF946811),
-        divider = Color(0x242C2416),
-        highlightAyah = Color(0x33D4A644)
-    )
+    SepiaPalette
 }
 
 private val LightPalette = QuranColorPalette(
-    background = Color(0xFFF8F7F3),
+    background = Color(0xFFF6F4EE),
     surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFF1EFE9),
-    textPrimary = Color(0xFF1A1D1A),
-    textMuted = Color(0xFF5A605A),
-    accent = Color(0xFF0F5132),
-    gold = Color(0xFF9A7014),
-    divider = Color(0x1A1A1D1A),
-    highlightAyah = Color(0x2B0F5132)
+    surfaceVariant = Color(0xFFEEEAE0),
+    textPrimary = Color(0xFF171C18),
+    textMuted = Color(0xFF5A625B),
+    accent = Color(0xFF0D4A2E),
+    accentDeep = Color(0xFF07321E),
+    gold = Color(0xFFB08420),
+    goldSoft = Color(0x1EB08420),
+    divider = Color(0x1A171C18),
+    highlightAyah = Color(0x280D4A2E)
 )
 
 private val SepiaPalette = QuranColorPalette(
-    background = Color(0xFFF4EBD8),
-    surface = Color(0xFFFBF5E6),
-    surfaceVariant = Color(0xFFEFE3CB),
-    textPrimary = Color(0xFF2C2416),
-    textMuted = Color(0xFF6E5F46),
-    accent = Color(0xFF0F5132),
-    gold = Color(0xFF946811),
-    divider = Color(0x242C2416),
-    highlightAyah = Color(0x33B8860B)
+    background = Color(0xFFF2E7CF),
+    surface = Color(0xFFFAF3E3),
+    surfaceVariant = Color(0xFFE9DAC0),
+    textPrimary = Color(0xFF282012),
+    textMuted = Color(0xFF6B5B41),
+    accent = Color(0xFF0D4A2E),
+    accentDeep = Color(0xFF083420),
+    gold = Color(0xFFA47616),
+    goldSoft = Color(0x22A47616),
+    divider = Color(0x26282012),
+    highlightAyah = Color(0x36B08420)
 )
 
 private val AmoledPalette = QuranColorPalette(
-    background = Color(0xFF000000),
-    surface = Color(0xFF0D100E),
-    surfaceVariant = Color(0xFF171C18),
-    textPrimary = Color(0xFFEEF0ED),
-    textMuted = Color(0xFF9AA39C),
-    accent = Color(0xFF2F9E66),
-    gold = Color(0xFFD4A644),
-    divider = Color(0x22EEF0ED),
-    highlightAyah = Color(0x382F9E66)
+    background = Color(0xFF050706),
+    surface = Color(0xFF0E1310),
+    surfaceVariant = Color(0xFF171F1A),
+    textPrimary = Color(0xFFEDF1EE),
+    textMuted = Color(0xFF9AA59D),
+    accent = Color(0xFF34AC71),
+    accentDeep = Color(0xFF13482E),
+    gold = Color(0xFFD6A94A),
+    goldSoft = Color(0x24D6A94A),
+    divider = Color(0x24EDF1EE),
+    highlightAyah = Color(0x3834AC71)
 )
 
 private val AppTypography = Typography(
     headlineSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 32.sp),
     titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 25.sp),
     bodyLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp),
+    bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 22.sp),
     labelMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp)
 )
 

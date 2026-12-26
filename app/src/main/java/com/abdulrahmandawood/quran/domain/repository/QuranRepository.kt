@@ -6,6 +6,7 @@ import com.abdulrahmandawood.quran.domain.model.Bookmark
 import com.abdulrahmandawood.quran.domain.model.BookmarkCategory
 import com.abdulrahmandawood.quran.domain.model.DownloadProgress
 import com.abdulrahmandawood.quran.domain.model.JuzInfo
+import com.abdulrahmandawood.quran.domain.model.KhatmahHistoryItem
 import com.abdulrahmandawood.quran.domain.model.KhatmahPlan
 import com.abdulrahmandawood.quran.domain.model.QuranPage
 import com.abdulrahmandawood.quran.domain.model.Reciter
@@ -32,6 +33,9 @@ interface QuranRepository {
     suspend fun deleteNote(id: Long)
     fun observeKhatmahPlan(): Flow<KhatmahPlan>
     suspend fun saveKhatmahPlan(plan: KhatmahPlan)
+    fun observeKhatmahHistory(): Flow<List<KhatmahHistoryItem>>
+    suspend fun recordCompletedKhatmah(item: KhatmahHistoryItem)
+    suspend fun deleteKhatmahHistory(id: Long)
     fun observeTasbeehCount(dhikrKey: String): Flow<Int>
     suspend fun updateTasbeehCount(dhikrKey: String, count: Int)
     suspend fun downloadSurahAudio(reciter: Reciter, surahNumber: Int, ayahCount: Int, onProgress: (Float) -> Unit): Result<Unit>

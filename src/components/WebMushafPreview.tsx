@@ -10,6 +10,9 @@ import {
   Volume2,
   Check,
   BookOpen,
+  ListMusic,
+  Square,
+  X,
 } from 'lucide-react';
 import {
   BASMALAH,
@@ -44,9 +47,27 @@ export function WebMushafPreview() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedAyah, setSelectedAyah] = useState<WebAyah | null>(null);
+  const [showTafsirModal, setShowTafsirModal] = useState(false);
+  const [isSpeakingTafsir, setIsSpeakingTafsir] = useState(false);
   const [fontSize, setFontSize] = useState(26);
   const [reciterId, setReciterId] = useState<string>(RECITERS[0].id);
+
+  // Audio playback & queue (full page or custom range)
   const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [queueLabel, setQueueLabel] = useState<string | null>(null);
+  const queueRef = useRef<WebAyah[]>([]);
+  const queueIdxRef = useRef(0);
+  const repeatTotalRef = useRef(1);
+  const repeatDoneRef = useRef(0);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  // Range picker state
+  const [showRangeModal, setShowRangeModal] = useState(false);
+  const [rangeSurah, setRangeSurah] = useState<number>(1);
+  const [rangeStart, setRangeStart] = useState<number>(1);
+  const [rangeEnd, setRangeEnd] = useState<number>(7);
+  const [rangeRepeat, setRangeRepeat] = useState<number>(1);
+
   const [khatmahBookmark, setKhatmahBookmark] = useState<{ page: number; label: string } | null>(() => {
     try {
       const raw = localStorage.getItem('quran_khatmah_bm');
@@ -56,16 +77,24 @@ export function WebMushafPreview() {
     }
   });
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const stopTafsirSpeech = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeakingTafsir(false);
+  };
 
   useEffect(() => {
     let active = true;
     localStorage.setItem('quran_last_page', String(pageNo));
+    stopTafsirSpeech();
 
     async function loadPage() {
       setLoading(true);
       setError(null);
       setSelectedAyah(null);
+      setShowTafsirModal(false);
 
       try {
         const cachedRaw = localStorage.getItem(CACHE_PREFIX + pageNo);
@@ -92,11 +121,13 @@ export function WebMushafPreview() {
           ? uthmaniData.pages
           : Array.isArray(uthmaniData?.quran)
             ? uthmaniData.quran
-            : (uthmaniData?.data?.ayahs || []).map((a: { surah?: { number?: number }; numberInSurah?: number; text?: string }) => ({
-                chapter: a.surah?.number || 0,
-                verse: a.numberInSurah || 0,
-                text: (a.text || '').replace(/^\uFEFF/, ''),
-              }));
+            : (uthmaniData?.data?.ayahs || []).map(
+                (a: { surah?: { number?: number }; numberInSurah?: number; text?: string }) => ({
+                  chapter: a.surah?.number || 0,
+                  verse: a.numberInSurah || 0,
+                  text: (a.text || '').replace(/^\uFEFF/, ''),
+                })
+              );
 
         const uniqueSurahs = Array.from(new Set(rawVerses.map((v) => v.chapter).filter(Boolean)));
         const tafsirMap = new Map<string, string>();
@@ -116,7 +147,7 @@ export function WebMushafPreview() {
                 }
               }
             } catch {
-              // ignore individual surah tafsir failure
+              // ignore individual failure
             }
           })
         );
@@ -149,12 +180,12 @@ export function WebMushafPreview() {
           try {
             localStorage.setItem(CACHE_PREFIX + pageNo, JSON.stringify(mapped));
           } catch {
-            // Storage quota reached; ignore
+            // storage full
           }
         }
       } catch {
         if (active) {
-          setError('تعذر تحميل الصفحة من شبكة jsDelivr حالياً. تحقق من اتصال الإنترنت أو حاول مجدداً.');
+          setError('تعذر تحميل الصفحة حالياً. تحقق من اتصال الإنترنت ثم أعد المحاولة.');
         }
       } finally {
         if (active) setLoading(false);
@@ -170,19 +201,13 @@ export function WebMushafPreview() {
   useEffect(() => {
     return () => {
       audioRef.current?.pause();
+      stopTafsirSpeech();
     };
   }, []);
 
   const currentSurahName = ayahs[0] ? SURAH_NAMES[ayahs[0].chapter] || 'الفاتحة' : 'الفاتحة';
 
-  const handleTogglePlay = (ayah: WebAyah) => {
-    const key = `${ayah.chapter}:${ayah.verse}`;
-    if (playingKey === key) {
-      audioRef.current?.pause();
-      setPlayingKey(null);
-      return;
-    }
-
+  const playUrlForAyah = (ayah: WebAyah) => {
     const reciter = RECITERS.find((r) => r.id === reciterId) || RECITERS[0];
     const s = String(ayah.chapter).padStart(3, '0');
     const a = String(ayah.verse).padStart(3, '0');
@@ -190,13 +215,129 @@ export function WebMushafPreview() {
 
     if (!audioRef.current) {
       audioRef.current = new Audio();
-      audioRef.current.addEventListener('ended', () => setPlayingKey(null));
-      audioRef.current.addEventListener('error', () => setPlayingKey(null));
+      audioRef.current.addEventListener('ended', () => {
+        if (repeatDoneRef.current + 1 < repeatTotalRef.current) {
+          repeatDoneRef.current += 1;
+          audioRef.current!.currentTime = 0;
+          audioRef.current!.play().catch(() => stopPlayback());
+          return;
+        }
+        repeatDoneRef.current = 0;
+        if (queueIdxRef.current + 1 < queueRef.current.length) {
+          queueIdxRef.current += 1;
+          const nextAyah = queueRef.current[queueIdxRef.current];
+          playUrlForAyah(nextAyah);
+        } else {
+          stopPlayback();
+        }
+      });
+      audioRef.current.addEventListener('error', () => stopPlayback());
     }
 
     audioRef.current.src = url;
-    audioRef.current.play().catch(() => setPlayingKey(null));
-    setPlayingKey(key);
+    audioRef.current.play().catch(() => stopPlayback());
+    setPlayingKey(`${ayah.chapter}:${ayah.verse}`);
+  };
+
+  const stopPlayback = () => {
+    audioRef.current?.pause();
+    queueRef.current = [];
+    queueIdxRef.current = 0;
+    repeatDoneRef.current = 0;
+    setPlayingKey(null);
+    setQueueLabel(null);
+  };
+
+  const handleTogglePlay = (ayah: WebAyah) => {
+    const key = `${ayah.chapter}:${ayah.verse}`;
+    if (playingKey === key && queueRef.current.length <= 1) {
+      stopPlayback();
+      return;
+    }
+    queueRef.current = [ayah];
+    queueIdxRef.current = 0;
+    repeatTotalRef.current = 1;
+    repeatDoneRef.current = 0;
+    setQueueLabel(`سورة ${SURAH_NAMES[ayah.chapter] || ''} · آية ${toArabicDigits(ayah.verse)}`);
+    playUrlForAyah(ayah);
+  };
+
+  const handlePlayFullPage = () => {
+    if (ayahs.length === 0) return;
+    if (playingKey && queueRef.current.length > 1) {
+      stopPlayback();
+      return;
+    }
+    queueRef.current = [...ayahs];
+    queueIdxRef.current = 0;
+    repeatTotalRef.current = 1;
+    repeatDoneRef.current = 0;
+    setQueueLabel(`تلاوة الصفحة ${toArabicDigits(pageNo)} كاملة`);
+    playUrlForAyah(ayahs[0]);
+  };
+
+  const openRangeDialog = () => {
+    if (ayahs.length === 0) return;
+    const first = ayahs[0];
+    const sameSurahAyahs = ayahs.filter((a) => a.chapter === first.chapter);
+    setRangeSurah(first.chapter);
+    setRangeStart(sameSurahAyahs[0].verse);
+    setRangeEnd(sameSurahAyahs[sameSurahAyahs.length - 1].verse);
+    setRangeRepeat(1);
+    setShowRangeModal(true);
+  };
+
+  const startRangePlayback = () => {
+    const from = Math.max(1, Math.min(rangeStart, rangeEnd));
+    const to = Math.max(from, rangeEnd);
+    const items: WebAyah[] = [];
+    for (let v = from; v <= to; v++) {
+      items.push({ chapter: rangeSurah, verse: v, text: '' });
+    }
+    queueRef.current = items;
+    queueIdxRef.current = 0;
+    repeatTotalRef.current = rangeRepeat;
+    repeatDoneRef.current = 0;
+    setQueueLabel(
+      `سورة ${SURAH_NAMES[rangeSurah] || ''} · من ${toArabicDigits(from)} إلى ${toArabicDigits(to)} (×${toArabicDigits(rangeRepeat)})`
+    );
+    playUrlForAyah(items[0]);
+    setShowRangeModal(false);
+  };
+
+  const handleReadTafsirAloud = (ayah: WebAyah) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (isSpeakingTafsir) {
+      stopTafsirSpeech();
+      return;
+    }
+    const text = ayah.tafsir || '';
+    if (!text) return;
+    stopTafsirSpeech();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'ar-SA';
+    utter.rate = 0.92;
+    utter.onend = () => setIsSpeakingTafsir(false);
+    utter.onerror = () => setIsSpeakingTafsir(false);
+    setIsSpeakingTafsir(true);
+    window.speechSynthesis.speak(utter);
+  };
+
+  const openTafsirForAyah = (ayah: WebAyah) => {
+    stopTafsirSpeech();
+    setSelectedAyah(ayah);
+    setShowTafsirModal(true);
+  };
+
+  const navigateTafsir = (delta: number) => {
+    if (!selectedAyah) return;
+    const idx = ayahs.findIndex((a) => a.chapter === selectedAyah.chapter && a.verse === selectedAyah.verse);
+    if (idx === -1) return;
+    const nextIdx = idx + delta;
+    if (nextIdx >= 0 && nextIdx < ayahs.length) {
+      stopTafsirSpeech();
+      setSelectedAyah(ayahs[nextIdx]);
+    }
   };
 
   const handleSaveKhatmah = (ayah: WebAyah) => {
@@ -224,23 +365,23 @@ export function WebMushafPreview() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.fillStyle = '#FBF5E6';
+    ctx.fillStyle = '#FAF3E3';
     ctx.fillRect(0, 0, 1080, 1080);
 
-    ctx.strokeStyle = '#0F5132';
+    ctx.strokeStyle = '#0D4A2E';
     ctx.lineWidth = 10;
     ctx.strokeRect(48, 48, 984, 984);
-    ctx.strokeStyle = '#B8860B';
+    ctx.strokeStyle = '#B08420';
     ctx.lineWidth = 3;
     ctx.strokeRect(68, 68, 944, 944);
 
     ctx.direction = 'rtl';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#0F5132';
+    ctx.fillStyle = '#0D4A2E';
     ctx.font = 'bold 46px Cairo, sans-serif';
     ctx.fillText(`سورة ${SURAH_NAMES[ayah.chapter] || ''}`, 540, 170);
 
-    ctx.fillStyle = '#2C2416';
+    ctx.fillStyle = '#282012';
     ctx.font = '48px "Amiri Quran", serif';
     const words = ayah.text.split(' ');
     const lines: string[] = [];
@@ -262,11 +403,11 @@ export function WebMushafPreview() {
       ctx.fillText(line, 540, startY + i * lineHeight);
     });
 
-    ctx.fillStyle = '#946811';
+    ctx.fillStyle = '#A47616';
     ctx.font = 'bold 30px Cairo, sans-serif';
     ctx.fillText(`الآية ${toArabicDigits(ayah.verse)} · الصفحة ${toArabicDigits(pageNo)}`, 540, 910);
 
-    ctx.fillStyle = '#6E5F46';
+    ctx.fillStyle = '#6B5B41';
     ctx.font = '22px Cairo, sans-serif';
     ctx.fillText('تطبيق القرآن الكريم · صدقة جارية: ABDULRAHMAN DAWOOD', 540, 965);
 
@@ -287,17 +428,22 @@ export function WebMushafPreview() {
     }
   }
 
+  const pageSurahs = Array.from(new Set(ayahs.map((a) => a.chapter)));
+  const selectedIdx = selectedAyah
+    ? ayahs.findIndex((a) => a.chapter === selectedAyah.chapter && a.verse === selectedAyah.verse)
+    : -1;
+
   return (
     <section id="reader" className="py-14 border-t border-[var(--hairline)]">
       <div className="mx-auto max-w-6xl px-5">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="text-xs font-semibold text-[var(--accent-gold)]">01. معاينة حية للمصحف</p>
+            <p className="text-xs font-semibold text-[var(--accent-gold)]">٠١. تصفّح المصحف الشريف</p>
             <h2 className="mt-1 text-2xl font-bold text-[var(--ink)] sm:text-3xl">
-              تصفّح المصحف وجرّب التفسير والتلاوة
+              اقرأ وتدبّر واستمع للصفحة كاملة أو لنطاق آيات
             </h2>
             <p className="mt-1.5 text-sm text-[var(--ink-muted)]">
-              تُجلب الصفحات مباشرةً من jsDelivr مع حفظ محلي فوري، وانقر على أي آية لعرض التفسير الميسر أو التلاوة أو تحميل بطاقة صورة.
+              انقر على أي آية ليظهر التفسير الميسر فوراً في بطاقة أنيقة مع زر للاستماع للتفسير صوتياً أو تلاوة الآية أو حفظها كصورة.
             </p>
           </div>
           {khatmahBookmark && (
@@ -319,7 +465,7 @@ export function WebMushafPreview() {
               key={s.number}
               type="button"
               onClick={() => setPageNo(s.startPage)}
-              className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 pageNo === s.startPage
                   ? 'bg-[var(--accent)] text-white'
                   : 'bg-[var(--surface-subtle)] text-[var(--ink)] hover:bg-[var(--accent-soft)]'
@@ -330,18 +476,47 @@ export function WebMushafPreview() {
           ))}
         </div>
 
-        {/* Reader Canvas */}
-        <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--surface)]">
+        {/* Reader Canvas with double hairline brass frame */}
+        <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--accent-gold)]/45 bg-[var(--surface)] shadow-sm">
           {/* Reader Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] bg-[var(--surface-subtle)] px-4 py-3 sm:px-6">
             <div className="flex items-center gap-2 text-sm">
               <BookOpen className="h-4 w-4 text-[var(--accent)]" />
-              <span className="font-bold text-[var(--ink)]">سورة {currentSurahName}</span>
+              <span className="font-quran text-lg font-bold text-[var(--ink)]">سورة {currentSurahName}</span>
               <span className="text-[var(--ink-muted)]">·</span>
               <span className="tabular-nums text-[var(--ink-muted)]">صفحة {toArabicDigits(pageNo)} من ٦٠٤</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePlayFullPage}
+                disabled={ayahs.length === 0}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-40"
+              >
+                {playingKey && queueRef.current.length > 1 ? (
+                  <>
+                    <Square className="h-3.5 w-3.5" />
+                    <span>إيقاف التلاوة</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5" />
+                    <span>تشغيل الصفحة كاملة</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={openRangeDialog}
+                disabled={ayahs.length === 0}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--accent-gold)]/50 bg-[var(--surface)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--accent-soft)] disabled:opacity-40"
+              >
+                <ListMusic className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
+                <span>تحديد نطاق آيات</span>
+              </button>
+
               <select
                 value={reciterId}
                 onChange={(e) => setReciterId(e.target.value)}
@@ -364,7 +539,7 @@ export function WebMushafPreview() {
                 >
                   أ-
                 </button>
-                <span className="tabular-nums text-[var(--ink-muted)]">{fontSize}</span>
+                <span className="tabular-nums text-[var(--ink-muted)]">{toArabicDigits(fontSize)}</span>
                 <button
                   type="button"
                   onClick={() => setFontSize((s) => Math.min(38, s + 2))}
@@ -398,167 +573,338 @@ export function WebMushafPreview() {
             </div>
           </div>
 
+          {/* Active audio banner */}
+          {playingKey && queueLabel && (
+            <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--accent-soft)] px-5 py-2 text-xs text-[var(--accent)]">
+              <div className="flex items-center gap-2 font-semibold">
+                <Volume2 className="h-4 w-4 shrink-0" />
+                <span>
+                  {queueLabel} · {(RECITERS.find((r) => r.id === reciterId) || RECITERS[0]).nameAr}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={stopPlayback}
+                className="font-bold underline hover:opacity-80"
+              >
+                إيقاف
+              </button>
+            </div>
+          )}
+
           {/* Page Content */}
-          <div className="min-h-[300px] px-5 py-8 sm:px-10 sm:py-10">
-            {loading && (
-              <div className="flex min-h-[220px] items-center justify-center text-sm text-[var(--ink-muted)]">
-                جاري تحميل الصفحة {toArabicDigits(pageNo)}...
-              </div>
-            )}
+          <div className="p-3 sm:p-6">
+            <div className="min-h-[300px] rounded-xl border border-[var(--accent)]/20 bg-[var(--surface)] px-5 py-8 sm:px-10 sm:py-10">
+              {loading && (
+                <div className="flex min-h-[220px] items-center justify-center text-sm text-[var(--ink-muted)]">
+                  جاري تحميل الصفحة {toArabicDigits(pageNo)}...
+                </div>
+              )}
 
-            {error && (
-              <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 text-center">
-                <p className="text-sm text-[var(--ink-muted)]">{error}</p>
-                <button
-                  type="button"
-                  onClick={() => setPageNo((p) => p)}
-                  className="rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white"
-                >
-                  إعادة المحاولة
-                </button>
-              </div>
-            )}
+              {error && (
+                <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 text-center">
+                  <p className="text-sm text-[var(--ink-muted)]">{error}</p>
+                  <button
+                    type="button"
+                    onClick={() => setPageNo((p) => p)}
+                    className="rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white"
+                  >
+                    إعادة المحاولة
+                  </button>
+                </div>
+              )}
 
-            {!loading && !error && (
-              <div className="mx-auto max-w-4xl space-y-6">
-                {grouped.map((group) => {
-                  const startsSurah = group.items[0]?.verse === 1;
-                  return (
-                    <div key={group.chapter}>
-                      {startsSurah && (
-                        <div className="mb-5 text-center">
-                          <div className="mx-auto max-w-md rounded-xl border border-[var(--accent-gold)]/40 bg-[var(--surface-subtle)] py-2.5">
-                            <h3 className="font-quran text-2xl text-[var(--accent)]">
-                              سورة {SURAH_NAMES[group.chapter] || ''}
-                            </h3>
+              {!loading && !error && (
+                <div className="mx-auto max-w-4xl space-y-6">
+                  {grouped.map((group) => {
+                    const startsSurah = group.items[0]?.verse === 1;
+                    return (
+                      <div key={group.chapter}>
+                        {startsSurah && (
+                          <div className="mb-5 text-center">
+                            <div className="mx-auto max-w-md rounded-xl border border-[var(--accent-gold)]/55 bg-[var(--surface-subtle)] py-2.5 px-4">
+                              <h3 className="font-quran text-2xl text-[var(--accent)]">
+                                ۞ &nbsp; سورة {SURAH_NAMES[group.chapter] || ''} &nbsp; ۞
+                              </h3>
+                            </div>
+                            {group.chapter !== 1 && group.chapter !== 9 && (
+                              <p className="font-quran mt-4 text-xl text-[var(--ink)]">{BASMALAH}</p>
+                            )}
                           </div>
-                          {group.chapter !== 1 && group.chapter !== 9 && (
-                            <p className="font-quran mt-4 text-xl text-[var(--ink)]">{BASMALAH}</p>
-                          )}
-                        </div>
-                      )}
+                        )}
 
-                      <p
-                        className="font-quran text-justify leading-[2.25] text-[var(--ink)]"
-                        style={{ fontSize: `${fontSize}px` }}
-                      >
-                        {group.items.map((ayah) => {
-                          const key = `${ayah.chapter}:${ayah.verse}`;
-                          const active = selectedAyah?.chapter === ayah.chapter && selectedAyah?.verse === ayah.verse;
-                          return (
-                            <span
-                              key={key}
-                              role="button"
-                              tabIndex={0}
-                              onClick={() => setSelectedAyah(ayah)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  setSelectedAyah(ayah);
-                                }
-                              }}
-                              className={`cursor-pointer rounded px-1 transition-colors ${
-                                active
-                                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                                  : 'hover:bg-[var(--surface-subtle)]'
-                              }`}
-                            >
-                              {ayah.text}{' '}
-                              <span className="text-[var(--accent-gold)]">
-                                ﴿{toArabicDigits(ayah.verse)}﴾
-                              </span>{' '}
-                            </span>
-                          );
-                        })}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                        <p
+                          className="font-quran text-justify leading-[2.3] text-[var(--ink)]"
+                          style={{ fontSize: `${fontSize}px` }}
+                        >
+                          {group.items.map((ayah) => {
+                            const key = `${ayah.chapter}:${ayah.verse}`;
+                            const active =
+                              playingKey === key ||
+                              (selectedAyah?.chapter === ayah.chapter && selectedAyah?.verse === ayah.verse);
+                            return (
+                              <span
+                                key={key}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => openTafsirForAyah(ayah)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    openTafsirForAyah(ayah);
+                                  }
+                                }}
+                                className={`cursor-pointer rounded px-1 transition-colors ${
+                                  active
+                                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                                    : 'hover:bg-[var(--surface-subtle)]'
+                                }`}
+                              >
+                                {ayah.text}{' '}
+                                <span className="text-[var(--accent-gold)]">
+                                  ﴿{toArabicDigits(ayah.verse)}﴾
+                                </span>{' '}
+                              </span>
+                            );
+                          })}
+                        </p>
+                      </div>
+                    );
+                  })}
 
-          {/* Interactive Ayah Action Bar */}
-          {selectedAyah && (
-            <div className="border-t border-[var(--hairline)] bg-[var(--surface-subtle)] px-5 py-5 sm:px-8 animate-subtle-fade">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div className="max-w-2xl">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent)]">
-                    <span>التفسير الميسر</span>
-                    <span className="text-[var(--ink-muted)]">·</span>
-                    <span>
-                      سورة {SURAH_NAMES[selectedAyah.chapter] || ''} آية {toArabicDigits(selectedAyah.verse)}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-sm leading-7 text-[var(--ink)]">
-                    {selectedAyah.tafsir || 'التفسير الميسر غير متوفر مؤقتاً لهذه الآية.'}
+                  <p className="pt-4 text-center text-xs font-bold text-[var(--accent-gold)]">
+                    ۞ &nbsp; {toArabicDigits(pageNo)} &nbsp; ۞
                   </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleTogglePlay(selectedAyah)}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white"
-                  >
-                    {playingKey === `${selectedAyah.chapter}:${selectedAyah.verse}` ? (
-                      <>
-                        <Pause className="h-3.5 w-3.5" />
-                        <span>إيقاف</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="h-3.5 w-3.5" />
-                        <span>استماع</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSaveKhatmah(selectedAyah)}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent-soft)]"
-                  >
-                    <Bookmark className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    <span>فاصل الختمة</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleCopyAyah(selectedAyah)}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent-soft)]"
-                  >
-                    {copiedKey === `${selectedAyah.chapter}:${selectedAyah.verse}` ? (
-                      <Check className="h-3.5 w-3.5 text-[var(--accent)]" />
-                    ) : (
-                      <Copy className="h-3.5 w-3.5" />
-                    )}
-                    <span>نسخ</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDownloadCard(selectedAyah)}
-                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent-soft)]"
-                  >
-                    <Download className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
-                    <span>بطاقة صورة</span>
-                  </button>
-                </div>
-              </div>
-
-              {playingKey && (
-                <div className="mt-3 flex items-center gap-2 text-xs text-[var(--accent)]">
-                  <Volume2 className="h-3.5 w-3.5" />
-                  <span>
-                    جاري التلاوة بصوت {(RECITERS.find((r) => r.id === reciterId) || RECITERS[0]).nameAr} من EveryAyah
-                  </span>
                 </div>
               )}
             </div>
-          )}
+          </div>
         </div>
       </div>
+
+      {/* Instant Tafsir Card Modal with Voice Reader */}
+      {showTafsirModal && selectedAyah && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          onClick={() => {
+            stopTafsirSpeech();
+            setShowTafsirModal(false);
+          }}
+        >
+          <div
+            className="w-full max-w-xl rounded-2xl border border-[var(--accent-gold)]/55 bg-[var(--surface)] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-[var(--accent)]">التفسير الميسر</h3>
+                <p className="text-xs font-semibold text-[var(--accent-gold)]">
+                  سورة {SURAH_NAMES[selectedAyah.chapter] || ''} · الآية {toArabicDigits(selectedAyah.verse)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  stopTafsirSpeech();
+                  setShowTafsirModal(false);
+                }}
+                aria-label="إغلاق"
+                className="rounded-lg p-1.5 text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-[var(--accent-gold)]/30 bg-[var(--surface-subtle)] p-4 text-center">
+              <p className="font-quran text-xl leading-[2.1] text-[var(--ink)]">
+                {selectedAyah.text} ﴿{toArabicDigits(selectedAyah.verse)}﴾
+              </p>
+            </div>
+
+            <div className="mt-4 max-h-56 overflow-y-auto text-sm leading-8 text-[var(--ink)]">
+              {selectedAyah.tafsir || 'التفسير الميسر غير متوفر مؤقتاً لهذه الآية.'}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[var(--hairline)] pt-4">
+              <button
+                type="button"
+                onClick={() => handleReadTafsirAloud(selectedAyah)}
+                disabled={!selectedAyah.tafsir}
+                className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-xs font-bold text-white transition-colors disabled:opacity-40 ${
+                  isSpeakingTafsir ? 'bg-[var(--accent-gold)]' : 'bg-[var(--accent)] hover:bg-[var(--accent-hover)]'
+                }`}
+              >
+                {isSpeakingTafsir ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-4 w-4" />}
+                <span>{isSpeakingTafsir ? 'إيقاف قراءة التفسير' : 'قراءة التفسير صوتياً'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleTogglePlay(selectedAyah)}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--hairline)] bg-[var(--surface)] px-3.5 py-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent-soft)]"
+              >
+                {playingKey === `${selectedAyah.chapter}:${selectedAyah.verse}` ? (
+                  <Pause className="h-3.5 w-3.5 text-[var(--accent)]" />
+                ) : (
+                  <Play className="h-3.5 w-3.5 text-[var(--accent)]" />
+                )}
+                <span>الآية</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSaveKhatmah(selectedAyah)}
+                title="حفظ فاصل الختمة"
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--hairline)] px-3 py-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--accent-soft)]"
+              >
+                <Bookmark className="h-3.5 w-3.5 text-[var(--accent)]" />
+                <span>فاصل</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleCopyAyah(selectedAyah)}
+                title="نسخ"
+                className="inline-flex items-center justify-center rounded-xl border border-[var(--hairline)] p-2.5 text-[var(--ink)] hover:bg-[var(--accent-soft)]"
+              >
+                {copiedKey === `${selectedAyah.chapter}:${selectedAyah.verse}` ? (
+                  <Check className="h-3.5 w-3.5 text-[var(--accent)]" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleDownloadCard(selectedAyah)}
+                title="تحميل بطاقة صورة"
+                className="inline-flex items-center justify-center rounded-xl border border-[var(--hairline)] p-2.5 text-[var(--accent-gold)] hover:bg-[var(--accent-soft)]"
+              >
+                <Download className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => navigateTafsir(-1)}
+                disabled={selectedIdx <= 0}
+                className="inline-flex items-center gap-1 text-[var(--accent)] disabled:opacity-35"
+              >
+                <ChevronRight className="h-4 w-4" />
+                <span>الآية السابقة</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTafsir(1)}
+                disabled={selectedIdx === -1 || selectedIdx >= ayahs.length - 1}
+                className="inline-flex items-center gap-1 text-[var(--accent)] disabled:opacity-35"
+              >
+                <span>الآية التالية</span>
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Ayah Range Playback Modal */}
+      {showRangeModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+          onClick={() => setShowRangeModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[var(--accent-gold)]/55 bg-[var(--surface)] p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-bold text-[var(--accent)]">تحديد نطاق التلاوة</h3>
+            <p className="mt-1 text-xs text-[var(--ink-muted)]">
+              اختر من أي آية إلى أي آية مع عدد التكرار للمساعدة على الحفظ والمراجعة.
+            </p>
+
+            {pageSurahs.length > 1 && (
+              <div className="mt-4">
+                <label className="text-xs font-semibold text-[var(--ink-muted)]">السورة</label>
+                <select
+                  value={rangeSurah}
+                  onChange={(e) => setRangeSurah(Number(e.target.value))}
+                  className="mt-1 w-full rounded-lg border border-[var(--hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--ink)]"
+                >
+                  {pageSurahs.map((num) => (
+                    <option key={num} value={num}>
+                      سورة {SURAH_NAMES[num] || num}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-semibold text-[var(--ink-muted)]">من الآية</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={286}
+                  value={rangeStart}
+                  onChange={(e) => setRangeStart(Math.max(1, Number(e.target.value)))}
+                  className="mt-1 w-full rounded-lg border border-[var(--hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-sm font-bold text-[var(--ink)] tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-[var(--ink-muted)]">إلى الآية</label>
+                <input
+                  type="number"
+                  min={rangeStart}
+                  max={286}
+                  value={rangeEnd}
+                  onChange={(e) => setRangeEnd(Math.max(rangeStart, Number(e.target.value)))}
+                  className="mt-1 w-full rounded-lg border border-[var(--hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-sm font-bold text-[var(--ink)] tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">تكرار كل آية</p>
+              <div className="mt-2 grid grid-cols-5 gap-2">
+                {[1, 3, 5, 7, 10].map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setRangeRepeat(c)}
+                    className={`rounded-lg py-2 text-xs font-bold transition-colors ${
+                      rangeRepeat === c
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'bg-[var(--surface-subtle)] text-[var(--ink)]'
+                    }`}
+                  >
+                    ×{toArabicDigits(c)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRangeModal(false)}
+                className="rounded-lg px-4 py-2 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+              >
+                إلغاء
+              </button>
+              <button
+                type="button"
+                onClick={startRangePlayback}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-5 py-2 text-xs font-bold text-white hover:bg-[var(--accent-hover)]"
+              >
+                <Play className="h-3.5 w-3.5" />
+                <span>بدء التلاوة</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

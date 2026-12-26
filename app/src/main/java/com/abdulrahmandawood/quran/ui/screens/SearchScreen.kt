@@ -54,7 +54,7 @@ fun SearchScreen(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "ابحث بالتشكيل أو بدون تشكيل في الصفحات المحفوظة محلياً ($cachedPageCount / 604 صفحة)",
+            text = "ابحث بالتشكيل أو بدون تشكيل في الصفحات المحفوظة (${ArabicNormalizer.toArabicDigits(cachedPageCount)} من ٦٠٤)",
             style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted)
         )
         Spacer(modifier = Modifier.height(12.dp))

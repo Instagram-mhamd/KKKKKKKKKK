@@ -10,15 +10,15 @@
     <link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet" />
     <style>
       :root {
-        --bg: #f7f4ec;
-        --surface: #ffffff;
-        --surface-warm: #fbf5e6;
-        --ink: #1e211c;
-        --muted: #5d6058;
-        --emerald: #0f5132;
-        --emerald-dark: #0a3c24;
-        --gold: #9a7014;
-        --border: rgba(30, 33, 28, 0.11);
+        --bg: #f4ebd8;
+        --surface: #fbf5e6;
+        --surface-card: #ffffff;
+        --ink: #241d12;
+        --muted: #655740;
+        --emerald: #0d4a2e;
+        --emerald-dark: #07321e;
+        --gold: #a47616;
+        --border: rgba(36, 29, 18, 0.12);
       }
       * {
         box-sizing: border-box;
@@ -37,7 +37,7 @@
       }
       header {
         border-bottom: 1px solid var(--border);
-        background: rgba(255, 255, 255, 0.9);
+        background: rgba(251, 245, 230, 0.94);
         backdrop-filter: blur(8px);
         position: sticky;
         top: 0;
@@ -52,7 +52,7 @@
       }
       .brand {
         font-family: "Amiri Quran", serif;
-        font-size: 1.6rem;
+        font-size: 1.7rem;
         color: var(--emerald);
         text-decoration: none;
         white-space: nowrap;
@@ -67,7 +67,7 @@
         text-align: center;
       }
       .kicker {
-        font-size: 0.9rem;
+        font-size: 0.92rem;
         color: var(--gold);
         font-weight: 700;
         margin: 0 0 12px;
@@ -89,18 +89,19 @@
         align-items: center;
         justify-content: center;
         gap: 12px;
-        background: var(--emerald);
+        background: linear-gradient(135deg, var(--emerald), var(--emerald-dark));
         color: #fff;
         text-decoration: none;
-        padding: 16px 34px;
+        padding: 16px 36px;
         border-radius: 14px;
+        border: 1px solid rgba(164, 118, 22, 0.45);
         font-weight: 700;
         font-size: 1.12rem;
-        box-shadow: 0 10px 26px rgba(15, 81, 50, 0.2);
-        transition: transform 180ms ease, background 180ms ease;
+        box-shadow: 0 10px 26px rgba(13, 74, 46, 0.22);
+        transition: transform 180ms ease, filter 180ms ease;
       }
       .download-btn:hover {
-        background: var(--emerald-dark);
+        filter: brightness(1.06);
         transform: translateY(-2px);
       }
       .version-note {
@@ -111,8 +112,8 @@
       .sadaqah-banner {
         margin: 36px auto 0;
         max-width: 720px;
-        background: var(--surface-warm);
-        border: 1px solid rgba(154, 112, 20, 0.35);
+        background: var(--surface);
+        border: 1px solid rgba(164, 118, 22, 0.42);
         border-radius: 16px;
         padding: 20px 24px;
       }
@@ -165,14 +166,14 @@
         gap: 16px;
       }
       .card {
-        background: var(--surface);
+        background: var(--surface-card);
         border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 20px;
+        border-radius: 16px;
+        padding: 22px;
       }
       .card h3 {
         margin: 0 0 6px;
-        font-size: 1.05rem;
+        font-size: 1.06rem;
         color: var(--emerald);
       }
       .card p {
@@ -181,8 +182,8 @@
         color: var(--muted);
       }
       .steps {
-        background: var(--surface);
-        border: 1px solid var(--border);
+        background: var(--surface-card);
+        border: 1px solid rgba(164, 118, 22, 0.35);
         border-radius: 16px;
         padding: 24px;
         margin-bottom: 48px;
@@ -205,12 +206,12 @@
         font-size: 0.9rem;
       }
       dialog {
-        border: 1px solid var(--border);
+        border: 1px solid rgba(164, 118, 22, 0.45);
         border-radius: 18px;
         max-width: 480px;
         width: calc(100% - 32px);
         padding: 26px;
-        background: var(--surface-warm);
+        background: var(--surface);
         color: var(--ink);
         text-align: center;
         box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
@@ -240,24 +241,24 @@
     <header>
       <div class="container nav">
         <a href="./" class="brand">القرآن الكريم</a>
-        <span class="nav-meta">الإصدار 1.0.0 · أندرويد 7.0 فأحدث · مجاني بدون إعلانات</span>
+        <span class="nav-meta">مجاني بالكامل · بدون إعلانات</span>
       </div>
     </header>
 
     <main class="container">
       <section class="hero">
-        <p class="kicker">تطبيق أندرويد أصلي يعمل بدون إنترنت</p>
+        <p class="kicker">۞  المصحف الشريف على هاتفك  ۞</p>
         <h1>القرآن الكريم بين يديك<br />بوضوح المصحف الورقي</h1>
         <p class="lead">
-          مصحف متكامل مبني بلغة Kotlin و Jetpack Compose يجمع الرسم العثماني، التفسير الميسر، التلاوة الصوتية، البحث الذكي، الفواصل الملونة، المسبحة، الأذكار، ومتتبع الختمة مع حفظ محلي 100% على جهازك.
+          رفيقك اليومي لتلاوة كتاب الله وتدبره، يجمع الرسم العثماني، التفسير الميسر مع القراءة الصوتية، تلاوة الصفحة كاملة أو تحديد نطاق آيات للتكرار، الفواصل الملونة، المسبحة الإلكترونية، الأذكار، ومتابعة الختمة مع حفظ سجل ختماتك.
         </p>
 
         <a class="download-btn" href="./downloads/AlQuranAlKareem.apk" download>
           <span aria-hidden="true">⬇</span>
-          <span>تحميل تطبيق الأندرويد (APK)</span>
+          <span>تحميل تطبيق الأندرويد</span>
         </a>
         <div class="version-note">
-          ملف مباشر: AlQuranAlKareem.apk · الإصدار 1.0.0 · الحزمة: com.abdulrahmandawood.quran
+          مناسب لهواتف أندرويد 7.0 فأحدث · مجاني بدون إعلانات أو اشتراكات
         </div>
 
         <div class="sadaqah-banner">
@@ -272,31 +273,31 @@
       </section>
 
       <section class="features">
-        <h2>مميزات التطبيق</h2>
+        <h2>كل ما تحتاجه في مصحف واحد</h2>
         <div class="grid">
           <article class="card">
-            <h3>1. مصحف 604 صفحة يعمل بدون إنترنت</h3>
-            <p>تصفح أفقي سلس من اليمين إلى اليسار مع حفظ تلقائي لكل صفحة وتنزيل المصحف والتفسير كاملاً دفعة واحدة.</p>
+            <h3>١. قراءة كاملة بدون إنترنت</h3>
+            <p>تصفح أفقي سلس لـ ٦٠٤ صفحات بإطار أنيق مريح للعين، مع إمكانية حفظ المصحف والتفسير كاملاً على هاتفك.</p>
           </article>
           <article class="card">
-            <h3>2. التفسير الميسر والبحث الذكي</h3>
-            <p>عرض التفسير الميسر لكل آية مع إمكانية التنقل بين الآيات، وبحث فوري بالتشكيل أو بدون تشكيل في قاعدة البيانات المحلية.</p>
+            <h3>٢. بطاقة التفسير الميسر بالصوت</h3>
+            <p>انقر على أي آية ليظهر تفسيرها في بطاقة أنيقة مع زر للاستماع للتفسير صوتياً والتنقل بين الآيات بسهولة.</p>
           </article>
           <article class="card">
-            <h3>3. تلاوة صوتية وتحفيظ</h3>
-            <p>استماع لكل آية أو سورة بصوت العفاسي والحصري والمنشاوي والسديس مع خيار التكرار وتحميل السور للاستماع بدون إنترنت.</p>
+            <h3>٣. تشغيل الصفحة أو نطاق آيات</h3>
+            <p>استمع للصفحة كاملةً متصلةً أو حدّد من أي آية إلى أي آية مع اختيار عدد التكرار للمساعدة على الحفظ والمراجعة.</p>
           </article>
           <article class="card">
-            <h3>4. فواصل وملاحظات ومشاركة بطاقات</h3>
-            <p>فاصل الختمة، فواصل ملونة للحفظ والمراجعة والتدبر، خواطر شخصية محفوظة محلياً، وتوليد صورة بطاقة قرآنية للمشاركة.</p>
+            <h3>٤. ختمة مخصصة وسجل للختمات</h3>
+            <p>حدّد عدد الأيام وموعد التذكير اليومي ليرشدك التطبيق لوردك من صفحة إلى صفحة، ويحفظ كل ختمة مكتملة في سجلك.</p>
           </article>
           <article class="card">
-            <h3>5. أدوات المسلم اليومية</h3>
-            <p>متتبع الختمة مع إشعار تذكير يومي محلي، مسبحة إلكترونية بالاهتزاز، وأذكار الصباح والمساء وما بعد الصلاة.</p>
+            <h3>٥. مسبحة رقمية أنيقة وأذكار</h3>
+            <p>عداد تسبيح رقمي بتصميم عصري بثلاثة ألوان فاخرة واهتزاز لطيف، مع أذكار الصباح والمساء وما بعد الصلاة.</p>
           </article>
           <article class="card">
-            <h3>6. ثلاث مظاهر مريحة للعين</h3>
-            <p>وضع نهاري أبيض، وضع ورقي دافئ بلون ورق المصحف الكريمي، ووضع ليلي داكن AMOLED مع تحكم كامل في حجم وتباعد الخط.</p>
+            <h3>٦. ثلاث مظاهر مريحة للقراءة</h3>
+            <p>نهاري أبيض، ورقي كريمي دافئ يشبه المصحف الورقي، وليلي داكن مع تحكم كامل بحجم الخط وتباعد الأسطر.</p>
           </article>
         </div>
       </section>
@@ -304,8 +305,8 @@
       <section class="steps">
         <h2>طريقة التثبيت على هاتف أندرويد</h2>
         <ol>
-          <li>اضغط على زر "تحميل تطبيق الأندرويد (APK)" بالأعلى.</li>
-          <li>افتح ملف <strong>AlQuranAlKareem.apk</strong> بعد انتهاء التحميل.</li>
+          <li>اضغط على زر "تحميل تطبيق الأندرويد" بالأعلى.</li>
+          <li>افتح ملف التطبيق بعد اكتمال التحميل.</li>
           <li>فعّل خيار "السماح بالتثبيت من هذا المصدر" عند الطلب، ثم اضغط "تثبيت".</li>
           <li>افتح التطبيق وابدأ القراءة مباشرةً أو حمّل المصحف كاملاً للعمل بدون إنترنت.</li>
         </ol>
@@ -319,7 +320,7 @@
             تم تطويره صدقة جارية من قبل ABDULRAHMAN DAWOOD
           </button>
         </p>
-        <p style="margin: 0;">تطبيق القرآن الكريم — مجاني بالكامل بدون إعلانات أو تتبع · الإصدار 1.0.0</p>
+        <p style="margin: 0;">تطبيق القرآن الكريم — مجاني بالكامل بدون إعلانات</p>
       </div>
     </footer>
 

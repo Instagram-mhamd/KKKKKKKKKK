@@ -13,6 +13,7 @@ import com.abdulrahmandawood.quran.domain.model.Bookmark
 import com.abdulrahmandawood.quran.domain.model.BookmarkCategory
 import com.abdulrahmandawood.quran.domain.model.DownloadProgress
 import com.abdulrahmandawood.quran.domain.model.JuzInfo
+import com.abdulrahmandawood.quran.domain.model.KhatmahHistoryItem
 import com.abdulrahmandawood.quran.domain.model.KhatmahPlan
 import com.abdulrahmandawood.quran.domain.model.QuranFontStyle
 import com.abdulrahmandawood.quran.domain.model.QuranPage
@@ -68,6 +69,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val khatmahPlan: StateFlow<KhatmahPlan> = repository.observeKhatmahPlan()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), KhatmahPlan())
+
+    val khatmahHistory: StateFlow<List<KhatmahHistoryItem>> = repository.observeKhatmahHistory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val audioState: StateFlow<AudioPlaybackState> = audioPlayer.state
 
@@ -189,14 +193,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repository.deleteNote(id) }
     }
 
-    fun updateKhatmahPlan(totalDays: Int, currentPage: Int, reminderEnabled: Boolean) {
+    fun updateKhatmahPlan(
+        totalDays: Int,
+        currentPage: Int,
+        reminderEnabled: Boolean,
+        reminderHour: Int = khatmahPlan.value.reminderHour,
+        reminderMinute: Int = khatmahPlan.value.reminderMinute
+    ) {
         val safeDays = totalDays.coerceIn(7, 365)
         val pagesPerDay = kotlin.math.ceil(604.0 / safeDays).toInt().coerceAtLeast(1)
+        val existingStart = khatmahPlan.value.startDateMillis
         val plan = KhatmahPlan(
             totalDays = safeDays,
-            currentPage = currentPage.coerceIn(1, 604),
+            currentPage = currentPage.coerceIn(1, 605),
             pagesPerDay = pagesPerDay,
-            reminderEnabled = reminderEnabled
+            reminderEnabled = reminderEnabled,
+            reminderHour = reminderHour.coerceIn(0, 23),
+            reminderMinute = reminderMinute.coerceIn(0, 59),
+            startDateMillis = existingStart
         )
         viewModelScope.launch {
             repository.saveKhatmahPlan(plan)
@@ -208,13 +222,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun completeTodayWird() {
+        val current = khatmahPlan.value
+        val nextPage = current.todayEndPage + 1
+        viewModelScope.launch {
+            if (nextPage > 604) {
+                repository.recordCompletedKhatmah(
+                    KhatmahHistoryItem(
+                        totalDaysPlanned = current.totalDays,
+                        startedAtMillis = current.startDateMillis,
+                        completedAtMillis = System.currentTimeMillis()
+                    )
+                )
+                repository.saveKhatmahPlan(
+                    current.copy(
+                        currentPage = 1,
+                        startDateMillis = System.currentTimeMillis()
+                    )
+                )
+                _toastMessage.value = "تقبّل الله طاعتك! تم إتمام الختمة وحفظها في سجلك، وبدأت ختمة جديدة"
+            } else {
+                repository.saveKhatmahPlan(current.copy(currentPage = nextPage))
+                _toastMessage.value = "تم تسجيل ورد اليوم! وردك القادم يبدأ من صفحة $nextPage"
+            }
+        }
+    }
+
+    fun deleteKhatmahHistory(id: Long) {
+        viewModelScope.launch { repository.deleteKhatmahHistory(id) }
+    }
+
     fun observeTasbeeh(key: String) = repository.observeTasbeehCount(key)
 
     fun saveTasbeeh(key: String, count: Int) {
         viewModelScope.launch { repository.updateTasbeehCount(key, count) }
     }
 
-    fun playAyah(ayah: Ayah, rangeEnd: Int = ayah.ayah) {
+    fun playAyah(ayah: Ayah, rangeEnd: Int = ayah.ayah, repeatOverride: Int? = null) {
         _showAudioBar.value = true
         val currentSettings = settings.value
         audioPlayer.playAyah(
@@ -223,8 +267,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             reciter = currentSettings.selectedReciter,
             rangeStart = ayah.ayah,
             rangeEnd = rangeEnd,
-            repeatTotal = currentSettings.repeatCount
+            repeatTotal = repeatOverride ?: currentSettings.repeatCount
         )
+    }
+
+    fun playAyahRange(surah: Int, startAyah: Int, endAyah: Int, repeatCount: Int) {
+        _showAudioBar.value = true
+        val currentSettings = settings.value
+        audioPlayer.playAyah(
+            surah = surah,
+            ayah = startAyah,
+            reciter = currentSettings.selectedReciter,
+            rangeStart = startAyah,
+            rangeEnd = endAyah,
+            repeatTotal = repeatCount
+        )
+    }
+
+    fun playPage(ayahs: List<Ayah>, repeatCount: Int = 1) {
+        if (ayahs.isEmpty()) return
+        _showAudioBar.value = true
+        audioPlayer.playPageQueue(ayahs, settings.value.selectedReciter, repeatCount)
     }
 
     fun selectReciter(reciter: Reciter) {

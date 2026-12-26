@@ -8,6 +8,7 @@ import com.abdulrahmandawood.quran.data.local.SettingsDataStore
 import com.abdulrahmandawood.quran.data.local.entity.AyahEntity
 import com.abdulrahmandawood.quran.data.local.entity.BookmarkEntity
 import com.abdulrahmandawood.quran.data.local.entity.JuzEntity
+import com.abdulrahmandawood.quran.data.local.entity.KhatmahHistoryEntity
 import com.abdulrahmandawood.quran.data.local.entity.KhatmahPlanEntity
 import com.abdulrahmandawood.quran.data.local.entity.NoteEntity
 import com.abdulrahmandawood.quran.data.local.entity.QuranPageEntity
@@ -20,6 +21,7 @@ import com.abdulrahmandawood.quran.domain.model.Bookmark
 import com.abdulrahmandawood.quran.domain.model.BookmarkCategory
 import com.abdulrahmandawood.quran.domain.model.DownloadProgress
 import com.abdulrahmandawood.quran.domain.model.JuzInfo
+import com.abdulrahmandawood.quran.domain.model.KhatmahHistoryItem
 import com.abdulrahmandawood.quran.domain.model.KhatmahPlan
 import com.abdulrahmandawood.quran.domain.model.QuranPage
 import com.abdulrahmandawood.quran.domain.model.Reciter
@@ -302,6 +304,33 @@ class QuranRepositoryImpl(
                 startDateMillis = plan.startDateMillis
             )
         )
+    }
+
+    override fun observeKhatmahHistory(): Flow<List<KhatmahHistoryItem>> =
+        dao.observeKhatmahHistory().map { list ->
+            list.map {
+                KhatmahHistoryItem(
+                    id = it.id,
+                    totalDaysPlanned = it.totalDaysPlanned,
+                    completedAtMillis = it.completedAtMillis,
+                    startedAtMillis = it.startedAtMillis
+                )
+            }
+        }
+
+    override suspend fun recordCompletedKhatmah(item: KhatmahHistoryItem) =
+        withContext(Dispatchers.IO) {
+            dao.insertKhatmahHistory(
+                KhatmahHistoryEntity(
+                    totalDaysPlanned = item.totalDaysPlanned,
+                    startedAtMillis = item.startedAtMillis,
+                    completedAtMillis = item.completedAtMillis
+                )
+            )
+        }
+
+    override suspend fun deleteKhatmahHistory(id: Long) = withContext(Dispatchers.IO) {
+        dao.deleteKhatmahHistory(id)
     }
 
     override fun observeTasbeehCount(dhikrKey: String): Flow<Int> =

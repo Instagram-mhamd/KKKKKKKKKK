@@ -107,15 +107,25 @@ data class KhatmahPlan(
     val id: Int = 1,
     val totalDays: Int = 30,
     val currentPage: Int = 1,
-    val pagesPerDay: Int = 20,
+    val pagesPerDay: Int = 21,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 20,
     val reminderMinute: Int = 0,
     val startDateMillis: Long = System.currentTimeMillis()
 ) {
-    val progressFraction: Float get() = (currentPage.coerceIn(0, 604)) / 604f
-    val remainingPages: Int get() = (604 - currentPage).coerceAtLeast(0)
+    val progressFraction: Float get() = ((currentPage - 1).coerceIn(0, 604)) / 604f
+    val remainingPages: Int get() = (605 - currentPage).coerceAtLeast(0)
+    val todayStartPage: Int get() = currentPage.coerceIn(1, 604)
+    val todayEndPage: Int get() = (currentPage + pagesPerDay - 1).coerceIn(todayStartPage, 604)
+    val isFinished: Boolean get() = currentPage > 604
 }
+
+data class KhatmahHistoryItem(
+    val id: Long = 0,
+    val totalDaysPlanned: Int,
+    val completedAtMillis: Long,
+    val startedAtMillis: Long
+)
 
 data class DhikrItem(
     val id: String,

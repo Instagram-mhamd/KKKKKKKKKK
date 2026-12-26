@@ -101,4 +101,13 @@ interface QuranDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTasbeehCount(entity: TasbeehEntity)
+
+    @Query("SELECT * FROM khatmah_history ORDER BY completedAtMillis DESC")
+    fun observeKhatmahHistory(): Flow<List<com.abdulrahmandawood.quran.data.local.entity.KhatmahHistoryEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertKhatmahHistory(entity: com.abdulrahmandawood.quran.data.local.entity.KhatmahHistoryEntity)
+
+    @Query("DELETE FROM khatmah_history WHERE id = :id")
+    suspend fun deleteKhatmahHistory(id: Long)
 }

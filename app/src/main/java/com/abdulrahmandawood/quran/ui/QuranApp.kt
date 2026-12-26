@@ -81,6 +81,7 @@ fun QuranApp(viewModel: MainViewModel) {
     val khatmahBookmark by viewModel.khatmahBookmark.collectAsStateWithLifecycle()
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val khatmahPlan by viewModel.khatmahPlan.collectAsStateWithLifecycle()
+    val khatmahHistory by viewModel.khatmahHistory.collectAsStateWithLifecycle()
     val loadedPages by viewModel.loadedPages.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
@@ -263,6 +264,8 @@ fun QuranApp(viewModel: MainViewModel) {
                         onLoadNote = { surah, ayah -> viewModel.getNoteForAyah(surah, ayah)?.noteText.orEmpty() },
                         onSaveNote = { ayah, text -> viewModel.saveNote(ayah, text) },
                         onPlayAyah = { viewModel.playAyah(it) },
+                        onPlayPage = { viewModel.playPage(it) },
+                        onPlayAyahRange = { surah, start, end, repeat -> viewModel.playAyahRange(surah, start, end, repeat) },
                         onSetTheme = { viewModel.setTheme(it) },
                         onSetFontSize = { viewModel.setFontSize(it) },
                         onSetLineSpacing = { viewModel.setLineSpacing(it) },
@@ -288,7 +291,12 @@ fun QuranApp(viewModel: MainViewModel) {
 
                     AppDestination.TOOLS -> ToolsScreen(
                         khatmahPlan = khatmahPlan,
-                        onUpdateKhatmah = { days, page, reminder -> viewModel.updateKhatmahPlan(days, page, reminder) },
+                        khatmahHistory = khatmahHistory,
+                        onUpdateKhatmah = { days, page, reminder, hour, minute ->
+                            viewModel.updateKhatmahPlan(days, page, reminder, hour, minute)
+                        },
+                        onCompleteTodayWird = { viewModel.completeTodayWird() },
+                        onDeleteKhatmahHistory = { viewModel.deleteKhatmahHistory(it) },
                         onOpenPage = { openReader(it) },
                         observeTasbeeh = { viewModel.observeTasbeeh(it) },
                         onSaveTasbeeh = { key, count -> viewModel.saveTasbeeh(key, count) }

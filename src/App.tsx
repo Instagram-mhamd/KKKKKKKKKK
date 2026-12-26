@@ -11,24 +11,24 @@ const MUSHAF_IMAGE = '/src/assets/images/quran_mushaf_rehal_1798282305246.jpg';
 
 const FEATURES = [
   {
-    num: '01',
-    title: 'قراءة كاملة بدون إنترنت (604 صفحة)',
-    desc: 'تصفح أفقي من اليمين إلى اليسار مع حفظ تلقائي لكل صفحة وتنزيل المصحف والتفسير الميسر دفعة واحدة في قاعدة بيانات Room.',
+    num: '٠١',
+    title: 'قراءة كاملة بدون إنترنت',
+    desc: 'تصفح أفقي سلس لـ ٦٠٤ صفحات بإطار ذهبي هادئ مع إمكانية حفظ المصحف والتفسير كاملاً للقراءة في أي وقت.',
   },
   {
-    num: '02',
-    title: 'التفسير الميسر والبحث الذكي',
-    desc: 'نافذة تفسير مرتبطة بكل آية مع التنقل السريع، ومحرك بحث محلي يعمل بالتشكيل أو بدون تشكيل مع توحيد الألف والهمزات.',
+    num: '٠٢',
+    title: 'بطاقة التفسير الميسر بالصوت',
+    desc: 'انقر على أي آية ليظهر تفسيرها في بطاقة واضحة مع زر لقراءة التفسير صوتياً والتنقل بين الآيات بلمسة واحدة.',
   },
   {
-    num: '03',
-    title: 'تلاوة صوتية وتكرار للتحفيظ',
-    desc: 'مشغل Media3 ExoPlayer مدمج يجلب التلاوة من EveryAyah بصوت العفاسي والحصري والمنشاوي والسديس مع تحميل السور للاستماع دون اتصال.',
+    num: '٠٣',
+    title: 'تشغيل الصفحة أو نطاق آيات',
+    desc: 'استمع إلى الصفحة كاملةً متصلةً أو حدّد من أي آية إلى أي آية مع خيارات التكرار للحفظ والمراجعة بصوت أشهر القراء.',
   },
   {
-    num: '04',
-    title: 'فواصل ملونة وملاحظات وبطاقات',
-    desc: 'فاصل الختمة، فواصل الحفظ والمراجعة والتدبر، خواطر شخصية محفوظة محلياً، وتوليد صورة بطاقة قرآنية جاهزة للمشاركة.',
+    num: '٠٤',
+    title: 'ختمة مخصصة ومسبحة رقمية',
+    desc: 'حدد عدد الأيام وموعد التذكير اليومي ليرشدك التطبيق لوردك من صفحة إلى صفحة، ويحفظ كل ختمة مكتملة في سجلك.',
   },
 ];
 
@@ -67,18 +67,18 @@ export default function App() {
               الأدوات
             </a>
             <a href="#features" className="shrink-0 whitespace-nowrap transition-colors hover:text-[var(--ink)]">
-              المميزات
+              المزايا
             </a>
             <a href="#project-files" className="shrink-0 whitespace-nowrap transition-colors hover:text-[var(--ink)]">
-              ملفات الأندرويد
+              نسخة الأندرويد
             </a>
           </nav>
 
           <a
-            href="#project-files"
+            href="#reader"
             className="shrink-0 whitespace-nowrap rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)] sm:text-sm"
           >
-            ملفات المشروع
+            ابدأ القراءة
           </a>
         </div>
       </header>
@@ -89,13 +89,13 @@ export default function App() {
           <div className="grid items-stretch gap-8 lg:grid-cols-12">
             <div className="flex flex-col justify-center lg:col-span-6">
               <p className="text-xs font-semibold text-[var(--accent-gold)]">
-                تطبيق أندرويد أصلي · Kotlin &amp; Jetpack Compose · يعمل بدون إنترنت
+                ۞ &nbsp; مجاني بالكامل · بدون إعلانات · يعمل دون إنترنت
               </p>
               <h1 className="mt-3 text-balance text-[clamp(2.25rem,4vw,3.5rem)] font-bold leading-[1.2] text-[var(--ink)]">
                 القرآن الكريم بهدوء المصحف الورقي على هاتفك
               </h1>
               <p className="mt-4 max-w-xl text-base leading-8 text-[var(--ink-muted)]">
-                مشروع أندرويد متكامل بمعمارية MVVM و Clean Architecture، يجمع الرسم العثماني، التفسير الميسر، التلاوة الصوتية، البحث الذكي، الفواصل الملونة، المسبحة، الأذكار، ومتتبع الختمة مع حفظ محلي 100% وأتمتة بناء APK عبر GitHub Actions.
+                رفيقك اليومي لتلاوة كتاب الله وتدبره، يجمع الرسم العثماني، بطاقة التفسير الميسر بالصوت، تلاوة الصفحة كاملة أو تحديد نطاق آيات للتكرار، الفواصل الملونة، المسبحة الرقمية، الأذكار، ومتابعة الختمة.
               </p>
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -104,7 +104,7 @@ export default function App() {
                   className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent)] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
                 >
                   <BookOpen className="h-4 w-4" />
-                  <span>تجربة المصحف الآن</span>
+                  <span>تصفّح المصحف الآن</span>
                 </a>
                 <button
                   type="button"
@@ -116,7 +116,7 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Theme Switcher below the fold/hero controls (never in top header) */}
+              {/* Theme Switcher */}
               <div className="mt-6 flex flex-wrap items-center gap-2 text-xs">
                 <span className="text-[var(--ink-muted)]">المظهر:</span>
                 <div className="inline-flex rounded-lg bg-[var(--surface-subtle)] p-1">
@@ -153,7 +153,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="relative overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--surface-subtle)] lg:col-span-6">
+            <div className="relative overflow-hidden rounded-2xl border border-[var(--accent-gold)]/35 bg-[var(--surface-subtle)] lg:col-span-6">
               <img
                 src={HERO_IMAGE}
                 alt="مكتبة إسلامية هادئة بأقواس حجرية ونور الصباح"
@@ -163,23 +163,23 @@ export default function App() {
             </div>
           </div>
 
-          {/* 4-Column Summary Strip below hero split */}
+          {/* 4-Column Summary Strip */}
           <div className="mt-10 grid grid-cols-2 gap-6 border-t border-[var(--hairline)] pt-7 md:grid-cols-4">
             <div>
-              <p className="text-2xl font-bold tabular-nums text-[var(--accent)]">604</p>
-              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">صفحة عثمانية محفوظة محلياً</p>
+              <p className="text-2xl font-bold tabular-nums text-[var(--accent)]">٦٠٤</p>
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">صفحة عثمانية كاملة الفهرس</p>
             </div>
             <div>
-              <p className="text-2xl font-bold tabular-nums text-[var(--accent)]">114</p>
-              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">سورة و30 جزءاً كاملة الفهرس</p>
+              <p className="text-2xl font-bold tabular-nums text-[var(--accent)]">١١٤</p>
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">سورة و٣٠ جزءاً مرتبة بوضوح</p>
             </div>
             <div>
-              <p className="text-2xl font-bold tabular-nums text-[var(--accent)]">4</p>
-              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">قراء معتمدين من EveryAyah</p>
+              <p className="text-2xl font-bold tabular-nums text-[var(--accent)]">٤</p>
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">من كبار القراء مع خيار التكرار</p>
             </div>
             <div>
-              <p className="text-2xl font-bold tabular-nums text-[var(--accent)]">100%</p>
-              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">تخزين محلي عبر Room و DataStore</p>
+              <p className="text-2xl font-bold tabular-nums text-[var(--accent)]">١٠٠٪</p>
+              <p className="mt-0.5 text-xs text-[var(--ink-muted)]">مجاني بالكامل بدون إعلانات</p>
             </div>
           </div>
         </section>
@@ -191,7 +191,7 @@ export default function App() {
         <section id="features" className="border-t border-[var(--hairline)] py-14">
           <div className="mx-auto max-w-6xl px-5">
             <div className="grid items-stretch gap-8 lg:grid-cols-12">
-              <div className="overflow-hidden rounded-2xl border border-[var(--hairline)] bg-[var(--surface-subtle)] lg:col-span-5">
+              <div className="overflow-hidden rounded-2xl border border-[var(--accent-gold)]/35 bg-[var(--surface-subtle)] lg:col-span-5">
                 <img
                   src={MUSHAF_IMAGE}
                   alt="مصحف مفتوح على حامل خشبي منقوش"
@@ -200,9 +200,9 @@ export default function App() {
                 />
               </div>
               <div className="flex flex-col justify-center lg:col-span-7">
-                <p className="text-xs font-semibold text-[var(--accent-gold)]">البنية والمزايا الرئيسية</p>
+                <p className="text-xs font-semibold text-[var(--accent-gold)]">تجربة قراءة مريحة</p>
                 <h2 className="mt-1 text-2xl font-bold text-[var(--ink)] sm:text-3xl">
-                  مصمم للتركيز والسكينة بدون أي سيرفر خاص
+                  مصمم للخشوع والسكينة في كل تلاوة
                 </h2>
                 <div className="mt-6 grid gap-5 sm:grid-cols-2">
                   {FEATURES.map((feat) => (
@@ -242,7 +242,7 @@ export default function App() {
             <span>{SADAQAH_TEXT}</span>
           </button>
           <p className="text-xs text-[var(--ink-muted)]">
-            القرآن الكريم · الإصدار 1.0.0 · الحزمة com.abdulrahmandawood.quran · مجاني بدون إعلانات أو تتبع
+            القرآن الكريم · مجاني بالكامل بدون إعلانات
           </p>
         </div>
       </footer>
