@@ -16,6 +16,7 @@ import com.abdulrahmandawood.quran.data.local.entity.NoteEntity
 import com.abdulrahmandawood.quran.data.local.entity.QuranPageEntity
 import com.abdulrahmandawood.quran.data.local.entity.SurahEntity
 import com.abdulrahmandawood.quran.data.local.entity.TasbeehEntity
+import com.abdulrahmandawood.quran.data.local.entity.DailyActivityEntity
 import com.abdulrahmandawood.quran.data.local.entity.TasbeehSessionEntity
 
 @Database(
@@ -29,9 +30,10 @@ import com.abdulrahmandawood.quran.data.local.entity.TasbeehSessionEntity
         KhatmahPlanEntity::class,
         KhatmahHistoryEntity::class,
         TasbeehEntity::class,
-        TasbeehSessionEntity::class
+        TasbeehSessionEntity::class,
+        DailyActivityEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class QuranDatabase : RoomDatabase() {
@@ -72,6 +74,22 @@ abstract class QuranDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `daily_activity` (
+                        `dateKey` TEXT NOT NULL PRIMARY KEY,
+                        `pagesRead` INTEGER NOT NULL,
+                        `morningAdhkarDone` INTEGER NOT NULL,
+                        `eveningAdhkarDone` INTEGER NOT NULL,
+                        `tasbeehTotal` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): QuranDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -79,10 +97,11 @@ abstract class QuranDatabase : RoomDatabase() {
                     QuranDatabase::class.java,
                     "quran_offline.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }
         }
     }
 }
+

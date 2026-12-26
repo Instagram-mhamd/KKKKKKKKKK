@@ -14,12 +14,14 @@ import com.abdulrahmandawood.quran.data.local.entity.NoteEntity
 import com.abdulrahmandawood.quran.data.local.entity.QuranPageEntity
 import com.abdulrahmandawood.quran.data.local.entity.SurahEntity
 import com.abdulrahmandawood.quran.data.local.entity.TasbeehEntity
+import com.abdulrahmandawood.quran.data.local.entity.DailyActivityEntity
 import com.abdulrahmandawood.quran.data.local.entity.TasbeehSessionEntity
 import com.abdulrahmandawood.quran.data.remote.QuranApiService
 import com.abdulrahmandawood.quran.domain.model.Ayah
 import com.abdulrahmandawood.quran.domain.model.AyahNote
 import com.abdulrahmandawood.quran.domain.model.Bookmark
 import com.abdulrahmandawood.quran.domain.model.BookmarkCategory
+import com.abdulrahmandawood.quran.domain.model.DailyActivityRecord
 import com.abdulrahmandawood.quran.domain.model.DownloadProgress
 import com.abdulrahmandawood.quran.domain.model.JuzInfo
 import com.abdulrahmandawood.quran.domain.model.KhatmahHistoryItem
@@ -371,6 +373,41 @@ class QuranRepositoryImpl(
     override suspend fun deleteTasbeehSession(id: Long) =
         withContext(Dispatchers.IO) {
             dao.deleteTasbeehSession(id)
+        }
+
+    override fun observeDailyActivities(): Flow<List<DailyActivityRecord>> =
+        dao.observeDailyActivities().map { list ->
+            list.map {
+                DailyActivityRecord(
+                    dateKey = it.dateKey,
+                    pagesRead = it.pagesRead,
+                    morningAdhkarDone = it.morningAdhkarDone,
+                    eveningAdhkarDone = it.eveningAdhkarDone,
+                    tasbeehTotal = it.tasbeehTotal
+                )
+            }
+        }
+
+    override suspend fun incrementPagesRead(dateKey: String, pagesDelta: Int) =
+        withContext(Dispatchers.IO) {
+            val current = dao.getDailyActivity(dateKey) ?: DailyActivityEntity(dateKey = dateKey)
+            dao.upsertDailyActivity(current.copy(pagesRead = (current.pagesRead + pagesDelta).coerceAtLeast(0)))
+        }
+
+    override suspend fun markAdhkarDone(dateKey: String, isMorning: Boolean) =
+        withContext(Dispatchers.IO) {
+            val current = dao.getDailyActivity(dateKey) ?: DailyActivityEntity(dateKey = dateKey)
+            dao.upsertDailyActivity(
+                if (isMorning) current.copy(morningAdhkarDone = true)
+                else current.copy(eveningAdhkarDone = true)
+            )
+        }
+
+    override suspend fun addTasbeehTotal(dateKey: String, delta: Int) =
+        withContext(Dispatchers.IO) {
+            if (delta <= 0) return@withContext
+            val current = dao.getDailyActivity(dateKey) ?: DailyActivityEntity(dateKey = dateKey)
+            dao.upsertDailyActivity(current.copy(tasbeehTotal = current.tasbeehTotal + delta))
         }
 
     private fun audioFile(reciter: Reciter, surahNumber: Int, ayahNumber: Int): File {

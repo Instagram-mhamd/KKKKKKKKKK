@@ -119,4 +119,14 @@ interface QuranDao {
 
     @Query("DELETE FROM tasbeeh_sessions WHERE id = :id")
     suspend fun deleteTasbeehSession(id: Long)
+
+    @Query("SELECT * FROM daily_activity ORDER BY dateKey DESC")
+    fun observeDailyActivities(): Flow<List<com.abdulrahmandawood.quran.data.local.entity.DailyActivityEntity>>
+
+    @Query("SELECT * FROM daily_activity WHERE dateKey = :dateKey LIMIT 1")
+    suspend fun getDailyActivity(dateKey: String): com.abdulrahmandawood.quran.data.local.entity.DailyActivityEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyActivity(entity: com.abdulrahmandawood.quran.data.local.entity.DailyActivityEntity)
 }
+

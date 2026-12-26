@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
@@ -94,6 +95,7 @@ fun MushafReaderScreen(
     highlightedAyahKey: String?,
     onBack: () -> Unit,
     onPageVisible: (Int) -> Unit,
+    onSaveProgress: (page: Int, surahName: String, ayah: Int) -> Unit,
     onRetryPage: (Int) -> Unit,
     onBookmark: (Ayah, BookmarkCategory) -> Unit,
     onLoadNote: suspend (Int, Int) -> String,
@@ -390,8 +392,22 @@ fun MushafReaderScreen(
                             style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted)
                         )
                     }
-                    IconButton(onClick = { showTypographySheet = true }) {
-                        Icon(Icons.Default.FormatSize, contentDescription = "الخط والمظهر", tint = palette.accent)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                val firstAyah = currentPageData?.ayahs?.firstOrNull()?.ayah ?: 1
+                                onSaveProgress(currentPageNo, surahTitle, firstAyah)
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.BookmarkAdd,
+                                contentDescription = "حفظ التقدم في القرآن",
+                                tint = palette.gold
+                            )
+                        }
+                        IconButton(onClick = { showTypographySheet = true }) {
+                            Icon(Icons.Default.FormatSize, contentDescription = "الخط والمظهر", tint = palette.accent)
+                        }
                     }
                 }
             }
@@ -413,48 +429,86 @@ fun MushafReaderScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(
-                        onClick = { currentPageData?.ayahs?.let(onPlayPage) },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                        modifier = Modifier.weight(1.25f)
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("تشغيل الصفحة", fontSize = 12.sp, maxLines = 1)
-                    }
-
-                    OutlinedButton(
-                        onClick = { showRangeDialog = true },
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, palette.gold.copy(alpha = 0.6f)),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.PlaylistPlay, contentDescription = null, tint = palette.gold, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("تحديد نطاق", color = palette.textPrimary, fontSize = 12.sp, maxLines = 1)
-                    }
-
+                    val isCurrentSaved = settings.lastSavedPage == currentPageNo
                     OutlinedButton(
                         onClick = {
-                            val first = currentPageData?.ayahs?.firstOrNull { it.key == highlightedAyahKey }
-                                ?: currentPageData?.ayahs?.firstOrNull()
-                            if (first != null) tafsirAyah = first
+                            val firstAyah = currentPageData?.ayahs?.firstOrNull()?.ayah ?: 1
+                            onSaveProgress(currentPageNo, surahTitle, firstAyah)
                         },
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, palette.divider),
-                        modifier = Modifier.weight(0.9f)
+                        border = BorderStroke(
+                            1.dp,
+                            if (isCurrentSaved) palette.accent else palette.gold.copy(alpha = 0.7f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.MenuBook, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("التفسير", color = palette.textPrimary, fontSize = 12.sp, maxLines = 1)
+                        Icon(
+                            Icons.Default.BookmarkAdd,
+                            contentDescription = null,
+                            tint = if (isCurrentSaved) palette.accent else palette.gold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isCurrentSaved) {
+                                "تم حفظ التقدم هنا (ص ${ArabicNormalizer.toArabicDigits(currentPageNo)})"
+                            } else {
+                                "حفظ التقدم في القرآن (ص ${ArabicNormalizer.toArabicDigits(currentPageNo)})"
+                            },
+                            color = palette.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = { currentPageData?.ayahs?.let(onPlayPage) },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            modifier = Modifier.weight(1.25f)
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تشغيل الصفحة", fontSize = 12.sp, maxLines = 1)
+                        }
+
+                        OutlinedButton(
+                            onClick = { showRangeDialog = true },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, palette.gold.copy(alpha = 0.6f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.PlaylistPlay, contentDescription = null, tint = palette.gold, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تحديد نطاق", color = palette.textPrimary, fontSize = 12.sp, maxLines = 1)
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val first = currentPageData?.ayahs?.firstOrNull { it.key == highlightedAyahKey }
+                                    ?: currentPageData?.ayahs?.firstOrNull()
+                                if (first != null) tafsirAyah = first
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, palette.divider),
+                            modifier = Modifier.weight(0.9f)
+                        ) {
+                            Icon(Icons.Default.MenuBook, contentDescription = null, tint = palette.accent, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("التفسير", color = palette.textPrimary, fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                 }
             }

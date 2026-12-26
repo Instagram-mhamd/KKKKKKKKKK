@@ -1,20 +1,30 @@
 package com.abdulrahmandawood.quran.ui.viewmodel
 
 import android.app.Application
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.abdulrahmandawood.quran.QuranApplication
+import com.abdulrahmandawood.quran.core.util.AdhanAlarmReceiver
+import com.abdulrahmandawood.quran.core.util.IslamicCalendarHelper
 import com.abdulrahmandawood.quran.core.util.KhatmahReminderWorker
 import com.abdulrahmandawood.quran.core.util.QuranConstants
+import com.abdulrahmandawood.quran.domain.model.AchievementBadge
+import com.abdulrahmandawood.quran.domain.model.AdhanVoice
+import com.abdulrahmandawood.quran.domain.model.AdhkarReciter
 import com.abdulrahmandawood.quran.domain.model.AudioPlaybackState
 import com.abdulrahmandawood.quran.domain.model.Ayah
 import com.abdulrahmandawood.quran.domain.model.AyahNote
 import com.abdulrahmandawood.quran.domain.model.Bookmark
 import com.abdulrahmandawood.quran.domain.model.BookmarkCategory
+import com.abdulrahmandawood.quran.domain.model.DailyActivityRecord
 import com.abdulrahmandawood.quran.domain.model.DownloadProgress
 import com.abdulrahmandawood.quran.domain.model.JuzInfo
 import com.abdulrahmandawood.quran.domain.model.KhatmahHistoryItem
 import com.abdulrahmandawood.quran.domain.model.KhatmahPlan
+import com.abdulrahmandawood.quran.domain.model.PrayerCityPreset
+import com.abdulrahmandawood.quran.domain.model.PrayerTimings
 import com.abdulrahmandawood.quran.domain.model.QuranFontStyle
 import com.abdulrahmandawood.quran.domain.model.QuranPage
 import com.abdulrahmandawood.quran.domain.model.QuranTheme
@@ -22,15 +32,20 @@ import com.abdulrahmandawood.quran.domain.model.ReaderSettings
 import com.abdulrahmandawood.quran.domain.model.Reciter
 import com.abdulrahmandawood.quran.domain.model.Surah
 import com.abdulrahmandawood.quran.domain.model.TasbeehSession
+import com.abdulrahmandawood.quran.domain.model.UserProgressStats
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 data class PageUiState(
     val page: QuranPage? = null,
@@ -42,6 +57,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as QuranApplication).container
     private val repository = container.repository
     private val settingsDataStore = container.settingsDataStore
+    private val prayerApiService = container.prayerApiService
     val audioPlayer = container.audioPlayer
 
     val settings: StateFlow<ReaderSettings> = settingsDataStore.settingsFlow
@@ -77,10 +93,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val tasbeehSessions: StateFlow<List<TasbeehSession>> = repository.observeTasbeehSessions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val dailyActivities: StateFlow<List<DailyActivityRecord>> = repository.observeDailyActivities()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val userStats: StateFlow<UserProgressStats> = combine(
+        dailyActivities,
+        khatmahHistory
+    ) { activities, history ->
+        computeUserStats(activities, history.size)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserProgressStats())
+
     val audioState: StateFlow<AudioPlaybackState> = audioPlayer.state
 
     private val _loadedPages = MutableStateFlow<Map<Int, PageUiState>>(emptyMap())
     val loadedPages: StateFlow<Map<Int, PageUiState>> = _loadedPages.asStateFlow()
+
+    private val _prayerTimings = MutableStateFlow(PrayerTimings())
+    val prayerTimings: StateFlow<PrayerTimings> = _prayerTimings.asStateFlow()
+
+    private val _prayerLoading = MutableStateFlow(false)
+    val prayerLoading: StateFlow<Boolean> = _prayerLoading.asStateFlow()
+
+    private val _prayerError = MutableStateFlow<String?>(null)
+    val prayerError: StateFlow<String?> = _prayerError.asStateFlow()
+
+    private val _previewingAdhanId = MutableStateFlow<String?>(null)
+    val previewingAdhanId: StateFlow<String?> = _previewingAdhanId.asStateFlow()
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
@@ -98,10 +136,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
     private var searchJob: Job? = null
+    private var adhanPreviewPlayer: MediaPlayer? = null
+    private var lastAutoTrackedPage: Int = -1
 
     init {
         viewModelScope.launch {
             repository.ensureIndexSeeded()
+        }
+        viewModelScope.launch {
+            delay(350)
+            refreshPrayerTimings()
         }
     }
 
@@ -128,10 +172,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun onPageVisible(pageNumber: Int) {
         viewModelScope.launch {
             settingsDataStore.setLastReadPage(pageNumber)
+            if (lastAutoTrackedPage != -1 && lastAutoTrackedPage != pageNumber) {
+                repository.incrementPagesRead(IslamicCalendarHelper.todayKey(), 1)
+            }
+            lastAutoTrackedPage = pageNumber
         }
         loadPage(pageNumber)
         if (pageNumber > 1) loadPage(pageNumber - 1)
         if (pageNumber < QuranConstants.TOTAL_PAGES) loadPage(pageNumber + 1)
+    }
+
+    fun saveReadingProgress(pageNumber: Int, surahName: String, ayahNumber: Int = 1) {
+        viewModelScope.launch {
+            settingsDataStore.setSavedReadingProgress(pageNumber, surahName, ayahNumber)
+            repository.incrementPagesRead(IslamicCalendarHelper.todayKey(), 1)
+            repository.saveBookmark(
+                Bookmark(
+                    surah = QuranConstants.SURAHS.firstOrNull { it.nameAr == surahName }?.number ?: 1,
+                    surahName = surahName,
+                    ayah = ayahNumber,
+                    page = pageNumber,
+                    category = BookmarkCategory.KHATMAH,
+                    ayahPreview = "توقفت عند صفحة $pageNumber — سورة $surahName"
+                )
+            )
+            _toastMessage.value = "تم حفظ تقدمك عند صفحة $pageNumber (سورة $surahName)"
+        }
     }
 
     fun setHighlightedAyah(key: String?) {
@@ -259,7 +325,257 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun observeTasbeeh(key: String) = repository.observeTasbeehCount(key)
 
     fun saveTasbeeh(key: String, count: Int) {
-        viewModelScope.launch { repository.updateTasbeehCount(key, count) }
+        viewModelScope.launch {
+            repository.updateTasbeehCount(key, count)
+            if (count > 0) {
+                repository.addTasbeehTotal(IslamicCalendarHelper.todayKey(), 1)
+            }
+        }
+    }
+
+    fun markAdhkarCompleted(isMorning: Boolean) {
+        viewModelScope.launch {
+            repository.markAdhkarDone(IslamicCalendarHelper.todayKey(), isMorning)
+            _toastMessage.value = if (isMorning) {
+                "تقبّل الله! تم تسجيل إتمام أذكار الصباح اليوم"
+            } else {
+                "تقبّل الله! تم تسجيل إتمام أذكار المساء اليوم"
+            }
+        }
+    }
+
+    fun setAdhkarReciter(reciter: AdhkarReciter) {
+        viewModelScope.launch { settingsDataStore.setAdhkarReciter(reciter.id) }
+    }
+
+    fun refreshPrayerTimings() {
+        val current = settings.value
+        _prayerLoading.value = true
+        _prayerError.value = null
+        viewModelScope.launch {
+            val result = if (current.useGpsLocation) {
+                prayerApiService.fetchByCoordinates(
+                    latitude = current.latitude,
+                    longitude = current.longitude,
+                    method = current.calculationMethod,
+                    locationLabel = current.cityName
+                )
+            } else {
+                prayerApiService.fetchByCity(
+                    cityQuery = current.cityQuery,
+                    countryQuery = current.countryName,
+                    method = current.calculationMethod,
+                    locationLabel = current.cityName
+                )
+            }
+            result.onSuccess { timings ->
+                _prayerTimings.value = timings
+                _prayerLoading.value = false
+                AdhanAlarmReceiver.schedulePrayerAlerts(
+                    getApplication(),
+                    timings,
+                    current.adhanEnabled,
+                    current.preAdhanMinutes,
+                    current.adhanVoiceId
+                )
+            }.onFailure {
+                _prayerLoading.value = false
+                _prayerError.value = "تعذر تحديث المواقيت حالياً — تحقق من الاتصال بالإنترنت"
+            }
+        }
+    }
+
+    fun selectCityPreset(preset: PrayerCityPreset) {
+        viewModelScope.launch {
+            settingsDataStore.setPrayerLocation(
+                cityName = preset.nameAr,
+                cityQuery = preset.cityQuery,
+                countryName = preset.countryQuery,
+                latitude = preset.latitude,
+                longitude = preset.longitude,
+                useGps = false,
+                method = preset.method
+            )
+            delay(80)
+            refreshPrayerTimings()
+            _toastMessage.value = "تم ضبط المواقيت والقبلة لمدينة ${preset.nameAr}"
+        }
+    }
+
+    fun updateGpsCoordinates(lat: Double, lon: Double) {
+        viewModelScope.launch {
+            settingsDataStore.setPrayerLocation(
+                cityName = "موقعك الحالي",
+                cityQuery = "GPS",
+                countryName = "",
+                latitude = lat,
+                longitude = lon,
+                useGps = true,
+                method = settings.value.calculationMethod
+            )
+            delay(80)
+            refreshPrayerTimings()
+            _toastMessage.value = "تم تحديد موقعك الحالي وتحديث المواقيت والقبلة"
+        }
+    }
+
+    fun updateAdhanPreferences(enabled: Boolean, preMinutes: Int, voiceId: String) {
+        viewModelScope.launch {
+            settingsDataStore.setAdhanPreferences(enabled, preMinutes, voiceId)
+            AdhanAlarmReceiver.schedulePrayerAlerts(
+                getApplication(),
+                _prayerTimings.value,
+                enabled,
+                preMinutes,
+                voiceId
+            )
+            _toastMessage.value = if (enabled) {
+                if (preMinutes > 0) "تم تفعيل التنبيه قبل الأذان بـ $preMinutes دقيقة"
+                else "تم تفعيل الأذان عند وقت كل صلاة"
+            } else {
+                "تم إيقاف تنبيهات الأذان"
+            }
+        }
+    }
+
+    fun previewAdhan(voice: AdhanVoice) {
+        if (_previewingAdhanId.value == voice.id) {
+            stopAdhanPreview()
+            return
+        }
+        stopAdhanPreview()
+        _previewingAdhanId.value = voice.id
+        runCatching {
+            adhanPreviewPlayer = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(voice.url)
+                setOnPreparedListener { it.start() }
+                setOnCompletionListener { _previewingAdhanId.value = null }
+                setOnErrorListener { _, _, _ ->
+                    _previewingAdhanId.value = null
+                    _toastMessage.value = "تعذر تشغيل صوت الأذان — تحقق من الاتصال"
+                    true
+                }
+                prepareAsync()
+            }
+        }.onFailure {
+            _previewingAdhanId.value = null
+        }
+    }
+
+    fun stopAdhanPreview() {
+        runCatching {
+            adhanPreviewPlayer?.stop()
+            adhanPreviewPlayer?.release()
+        }
+        adhanPreviewPlayer = null
+        _previewingAdhanId.value = null
+    }
+
+    fun updateOccasionAlerts(
+        whiteDays: Boolean,
+        monThu: Boolean,
+        dhulHijjah: Boolean,
+        ramadan: Boolean
+    ) {
+        viewModelScope.launch {
+            settingsDataStore.setOccasionAlerts(whiteDays, monThu, dhulHijjah, ramadan)
+            _toastMessage.value = "تم حفظ إعدادات تنبيهات المناسبات الهجرية"
+        }
+    }
+
+    private fun computeUserStats(
+        activities: List<DailyActivityRecord>,
+        completedKhatmahs: Int
+    ): UserProgressStats {
+        val byDate = activities.associateBy { it.dateKey }
+        val today = IslamicCalendarHelper.todayKey()
+        val todayRec = byDate[today]
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+
+        fun calcStreak(predicate: (DailyActivityRecord) -> Boolean): Int {
+            var streak = 0
+            val cal = Calendar.getInstance()
+            val todayDone = byDate[sdf.format(cal.time)]?.let(predicate) == true
+            if (!todayDone) cal.add(Calendar.DAY_OF_YEAR, -1)
+            for (i in 0..365) {
+                val rec = byDate[sdf.format(cal.time)]
+                if (rec != null && predicate(rec)) {
+                    streak++
+                    cal.add(Calendar.DAY_OF_YEAR, -1)
+                } else break
+            }
+            return streak
+        }
+
+        val readingStreak = calcStreak { it.pagesRead > 0 }
+        val morningStreak = calcStreak { it.morningAdhkarDone }
+        val eveningStreak = calcStreak { it.eveningAdhkarDone }
+        val totalPages = activities.sumOf { it.pagesRead }
+        val totalTasbeeh = activities.sumOf { it.tasbeehTotal }
+
+        val badges = listOf(
+            AchievementBadge(
+                id = "first_page",
+                titleAr = "بداية مباركة",
+                descriptionAr = "قرأت أول صفحة وحفظت تقدمك",
+                unlocked = totalPages >= 1,
+                progressLabel = "${totalPages.coerceAtMost(1)}/1"
+            ),
+            AchievementBadge(
+                id = "pages_20",
+                titleAr = "قارئ مجتهد",
+                descriptionAr = "قراءة ٢٠ صفحة من القرآن الكريم",
+                unlocked = totalPages >= 20,
+                progressLabel = "${totalPages.coerceAtMost(20)}/20"
+            ),
+            AchievementBadge(
+                id = "streak_7",
+                titleAr = "مواظب على القرآن",
+                descriptionAr = "سلسلة قراءة لمدة ٧ أيام متتالية",
+                unlocked = readingStreak >= 7,
+                progressLabel = "${readingStreak.coerceAtMost(7)}/7"
+            ),
+            AchievementBadge(
+                id = "adhkar_7",
+                titleAr = "حافظ للأذكار",
+                descriptionAr = "أذكار الصباح لمدة ٧ أيام متتالية",
+                unlocked = morningStreak >= 7,
+                progressLabel = "${morningStreak.coerceAtMost(7)}/7"
+            ),
+            AchievementBadge(
+                id = "tasbeeh_1000",
+                titleAr = "ذاكر الله كثيراً",
+                descriptionAr = "إتمام ١٠٠٠ تسبيحة",
+                unlocked = totalTasbeeh >= 1000,
+                progressLabel = "${totalTasbeeh.coerceAtMost(1000)}/1000"
+            ),
+            AchievementBadge(
+                id = "khatmah_1",
+                titleAr = "ختمة كاملة",
+                descriptionAr = "إتمام ختمة واحدة للقرآن الكريم",
+                unlocked = completedKhatmahs >= 1,
+                progressLabel = "${completedKhatmahs.coerceAtMost(1)}/1"
+            )
+        )
+
+        return UserProgressStats(
+            pagesReadToday = todayRec?.pagesRead ?: 0,
+            totalPagesRead = totalPages,
+            readingStreakDays = readingStreak,
+            morningAdhkarStreak = morningStreak,
+            eveningAdhkarStreak = eveningStreak,
+            morningDoneToday = todayRec?.morningAdhkarDone == true,
+            eveningDoneToday = todayRec?.eveningAdhkarDone == true,
+            totalTasbeehAllTime = totalTasbeeh,
+            completedKhatmahs = completedKhatmahs,
+            badges = badges
+        )
     }
 
     fun saveTasbeehSession(dhikrKey: String, count: Int, note: String = "") {
@@ -380,7 +696,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        stopAdhanPreview()
         audioPlayer.release()
         super.onCleared()
     }
 }
+

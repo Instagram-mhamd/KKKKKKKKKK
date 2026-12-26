@@ -115,3 +115,13 @@ data class TasbeehSessionEntity(
     val note: String,
     val savedAtMillis: Long
 )
+
+@Entity(tableName = "daily_activity")
+data class DailyActivityEntity(
+    @PrimaryKey val dateKey: String,
+    val pagesRead: Int = 0,
+    val morningAdhkarDone: Boolean = false,
+    val eveningAdhkarDone: Boolean = false,
+    val tasbeehTotal: Int = 0
+)
+

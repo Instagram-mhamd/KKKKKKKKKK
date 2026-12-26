@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
+  BookmarkCheck,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -22,6 +23,7 @@ import {
   type WebAyah,
   toArabicDigits,
 } from '../data/quranMeta';
+import { recordPageRead, saveReadingProgressPoint } from '../data/islamicData';
 
 const CDN_BASE = 'https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1';
 const CACHE_PREFIX = 'quran_page_v1_';
@@ -77,6 +79,19 @@ export function WebMushafPreview() {
     }
   });
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [progressSavedToast, setProgressSavedToast] = useState<string | null>(null);
+  const lastTrackedPageRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onJump = (e: Event) => {
+      const targetPage = Number((e as CustomEvent<number>).detail);
+      if (targetPage >= 1 && targetPage <= 604) {
+        setPageNo(targetPage);
+      }
+    };
+    window.addEventListener('quran-jump-page', onJump);
+    return () => window.removeEventListener('quran-jump-page', onJump);
+  }, []);
 
   const stopTafsirSpeech = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -206,6 +221,24 @@ export function WebMushafPreview() {
   }, []);
 
   const currentSurahName = ayahs[0] ? SURAH_NAMES[ayahs[0].chapter] || 'الفاتحة' : 'الفاتحة';
+
+  useEffect(() => {
+    if (loading || error || ayahs.length === 0) return;
+    if (lastTrackedPageRef.current === null) {
+      lastTrackedPageRef.current = pageNo;
+      return;
+    }
+    if (lastTrackedPageRef.current !== pageNo) {
+      lastTrackedPageRef.current = pageNo;
+      recordPageRead(pageNo, currentSurahName);
+    }
+  }, [pageNo, loading, error, ayahs.length, currentSurahName]);
+
+  const handleSaveProgressClick = () => {
+    saveReadingProgressPoint(pageNo, currentSurahName);
+    setProgressSavedToast(`تم حفظ مكان وصولك: سورة ${currentSurahName} · صفحة ${toArabicDigits(pageNo)}`);
+    setTimeout(() => setProgressSavedToast(null), 3500);
+  };
 
   const playUrlForAyah = (ayah: WebAyah) => {
     const reciter = RECITERS.find((r) => r.id === reciterId) || RECITERS[0];
@@ -490,6 +523,16 @@ export function WebMushafPreview() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={handleSaveProgressClick}
+                disabled={ayahs.length === 0}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--accent-gold)]/65 bg-[var(--surface)] px-3 py-1.5 text-xs font-bold text-[var(--accent)] transition-colors hover:bg-[var(--accent-soft)] disabled:opacity-40"
+              >
+                <BookmarkCheck className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
+                <span>حفظ التقدم في القرآن</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handlePlayFullPage}
                 disabled={ayahs.length === 0}
                 className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-40"
@@ -572,6 +615,23 @@ export function WebMushafPreview() {
               </div>
             </div>
           </div>
+
+          {/* Progress saved banner */}
+          {progressSavedToast && (
+            <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--accent-soft)] px-5 py-2 text-xs font-bold text-[var(--accent)]">
+              <div className="flex items-center gap-2">
+                <BookmarkCheck className="h-4 w-4 shrink-0 text-[var(--accent-gold)]" />
+                <span>{progressSavedToast}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProgressSavedToast(null)}
+                className="text-[var(--ink-muted)] hover:text-[var(--ink)]"
+              >
+                إغلاق
+              </button>
+            </div>
+          )}
 
           {/* Active audio banner */}
           {playingKey && queueLabel && (

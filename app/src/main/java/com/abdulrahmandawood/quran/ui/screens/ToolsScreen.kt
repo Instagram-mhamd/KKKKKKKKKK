@@ -183,6 +183,7 @@ fun ToolsScreen(
     khatmahHistory: List<KhatmahHistoryItem>,
     tasbeehSoundEnabled: Boolean,
     tasbeehSessions: List<TasbeehSession>,
+    initialTab: Int = 0,
     onToggleTasbeehSound: (Boolean) -> Unit,
     onSaveTasbeehSession: (dhikrKey: String, count: Int, note: String) -> Unit,
     onDeleteTasbeehSession: (Long) -> Unit,
@@ -196,7 +197,7 @@ fun ToolsScreen(
     val palette = LocalQuranPalette.current
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     // Crisp lightweight click tone for Tasbeeh counter
     val toneGenerator = remember {

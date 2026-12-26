@@ -12,6 +12,7 @@
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 -keep class com.abdulrahmandawood.quran.core.util.KhatmahReminderWorker { *; }
+-keep class com.abdulrahmandawood.quran.core.util.AdhanAlarmReceiver { *; }
 
 # DataStore
 -keep class androidx.datastore.** { *; }

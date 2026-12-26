@@ -1,16 +1,27 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   BookmarkPlus,
   CheckCircle2,
+  Headphones,
   History,
+  Pause,
+  Play,
   RotateCcw,
+  Square,
   Trash2,
   Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { ADHKAR_DATA, SURAH_NAMES, TASBEEH_PHRASES, toArabicDigits } from '../data/quranMeta';
+import {
+  ADHKAR_RECITERS,
+  emitStatsUpdated,
+  incrementTasbeehStat,
+  loadUserStats,
+  markAdhkarCompleted,
+} from '../data/islamicData';
 
 interface KhatmahHistoryRecord {
   id: number;
@@ -100,7 +111,7 @@ function surahAtPage(page: number): string {
 }
 
 export function MuslimToolsSection() {
-  const [activeTab, setActiveTab] = useState<'khatmah' | 'tasbeeh' | 'adhkar'>('khatmah');
+  const [activeTab, setActiveTab] = useState<'adhkar' | 'tasbeeh' | 'khatmah'>('adhkar');
 
   // Khatmah state persisted locally
   const [khatmahDays, setKhatmahDays] = useState<number>(() => {
@@ -150,6 +161,7 @@ export function MuslimToolsSection() {
       const updated = [record, ...history];
       setHistory(updated);
       localStorage.setItem('web_khatmah_history', JSON.stringify(updated));
+      emitStatsUpdated();
       setCurrentPage(1);
       localStorage.setItem('web_khatmah_page', '1');
       setKhatmahMessage('تقبّل الله طاعتك! تم إتمام الختمة وحفظها في سجلك، وبدأت ختمة جديدة.');
@@ -165,6 +177,7 @@ export function MuslimToolsSection() {
     const updated = history.filter((item) => item.id !== id);
     setHistory(updated);
     localStorage.setItem('web_khatmah_history', JSON.stringify(updated));
+    emitStatsUpdated();
   };
 
   // Original Digital Tally Counter Tasbeeh
@@ -196,9 +209,103 @@ export function MuslimToolsSection() {
   const [resetOnSave, setResetOnSave] = useState(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
 
-  // Adhkar state
+  // Adhkar state & real famous reciters MP3 audio player
   const [adhkarCat, setAdhkarCat] = useState<'morning' | 'evening' | 'prayer'>('morning');
   const [adhkarCounts, setAdhkarCounts] = useState<Record<string, number>>({});
+  const [adhkarReciterId, setAdhkarReciterId] = useState<string>(
+    () => localStorage.getItem('quran_adhkar_reciter') || ADHKAR_RECITERS[0].id
+  );
+  const [adhkarPlaying, setAdhkarPlaying] = useState(false);
+  const [adhkarLoading, setAdhkarLoading] = useState(false);
+  const [adhkarError, setAdhkarError] = useState<string | null>(null);
+  const [adhkarProgress, setAdhkarProgress] = useState(0);
+  const [adhkarDuration, setAdhkarDuration] = useState(0);
+  const [morningDone, setMorningDone] = useState<boolean>(() => loadUserStats().morningAdhkarToday);
+  const [eveningDone, setEveningDone] = useState<boolean>(() => loadUserStats().eveningAdhkarToday);
+  const adhkarAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      adhkarAudioRef.current?.pause();
+    };
+  }, []);
+
+  const formatAudioTime = (sec: number) => {
+    if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  };
+
+  const stopAdhkarAudio = () => {
+    if (adhkarAudioRef.current) {
+      adhkarAudioRef.current.pause();
+      adhkarAudioRef.current.currentTime = 0;
+    }
+    setAdhkarPlaying(false);
+    setAdhkarLoading(false);
+    setAdhkarProgress(0);
+  };
+
+  const selectedAdhkarReciter =
+    ADHKAR_RECITERS.find((r) => r.id === adhkarReciterId) || ADHKAR_RECITERS[0];
+
+  const playOrToggleAdhkarAudio = () => {
+    const targetUrl =
+      adhkarCat === 'evening' ? selectedAdhkarReciter.eveningUrl : selectedAdhkarReciter.morningUrl;
+
+    if (!adhkarAudioRef.current) {
+      const audio = new Audio();
+      audio.addEventListener('timeupdate', () => setAdhkarProgress(audio.currentTime));
+      audio.addEventListener('loadedmetadata', () => setAdhkarDuration(audio.duration || 0));
+      audio.addEventListener('playing', () => {
+        setAdhkarPlaying(true);
+        setAdhkarLoading(false);
+        setAdhkarError(null);
+      });
+      audio.addEventListener('pause', () => setAdhkarPlaying(false));
+      audio.addEventListener('ended', () => {
+        setAdhkarPlaying(false);
+        setAdhkarProgress(0);
+      });
+      audio.addEventListener('error', () => {
+        setAdhkarPlaying(false);
+        setAdhkarLoading(false);
+        setAdhkarError('تعذر تشغيل الملف الصوتي حالياً. جرّب شيخاً آخر أو تحقق من الاتصال.');
+      });
+      adhkarAudioRef.current = audio;
+    }
+
+    const audio = adhkarAudioRef.current;
+    if (audio.src === targetUrl && !audio.paused) {
+      audio.pause();
+      return;
+    }
+    if (audio.src !== targetUrl) {
+      audio.src = targetUrl;
+      setAdhkarProgress(0);
+      setAdhkarDuration(0);
+    }
+    setAdhkarError(null);
+    setAdhkarLoading(true);
+    audio.play().catch(() => {
+      setAdhkarLoading(false);
+      setAdhkarError('تعذر بدء التشغيل الصوتي حالياً.');
+    });
+  };
+
+  const handleSelectAdhkarReciter = (id: string) => {
+    setAdhkarReciterId(id);
+    localStorage.setItem('quran_adhkar_reciter', id);
+    stopAdhkarAudio();
+    setAdhkarError(null);
+  };
+
+  const handleMarkAdhkarDone = (isMorning: boolean) => {
+    markAdhkarCompleted(isMorning);
+    if (isMorning) setMorningDone(true);
+    else setEveningDone(true);
+  };
 
   const finish = FINISHES[finishIdx];
   const currentPhrase = TASBEEH_PHRASES[phraseIdx];
@@ -242,6 +349,7 @@ export function MuslimToolsSection() {
     const next = { ...tasbeehMap, [currentPhrase]: currentTasbeehCount + 1 };
     setTasbeehMap(next);
     localStorage.setItem('web_tasbeeh_counts', JSON.stringify(next));
+    incrementTasbeehStat(1);
   };
 
   const resetTasbeeh = () => {
@@ -292,17 +400,17 @@ export function MuslimToolsSection() {
       <div className="mx-auto max-w-6xl px-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-semibold text-[var(--accent-gold)]">٠٢. أدوات المسلم اليومية</p>
+            <p className="text-xs font-semibold text-[var(--accent-gold)]">الأذكار والعبادات اليومية</p>
             <h2 className="mt-1 text-2xl font-bold text-[var(--ink)] sm:text-3xl">
-              الختمة والمسبحة الرقمية والأذكار
+              الأذكار الصوتية والمسبحة الرقمية ومتابعة الختمة
             </h2>
           </div>
 
           <div className="inline-flex rounded-xl bg-[var(--surface-subtle)] p-1 self-start">
             {[
-              { id: 'khatmah', label: 'متتبع الختمة' },
+              { id: 'adhkar', label: 'الأذكار الصوتية' },
               { id: 'tasbeeh', label: 'المسبحة الرقمية' },
-              { id: 'adhkar', label: 'الأذكار' },
+              { id: 'khatmah', label: 'متتبع الختمة' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -765,29 +873,146 @@ export function MuslimToolsSection() {
             </div>
           )}
 
-          {/* === ADHKAR TAB === */}
+          {/* === ADHKAR TAB WITH REAL FAMOUS RECITERS AUDIO === */}
           {activeTab === 'adhkar' && (
-            <div>
-              <div className="mb-5 flex flex-wrap gap-2">
-                {[
-                  { id: 'morning', label: 'أذكار الصباح' },
-                  { id: 'evening', label: 'أذكار المساء' },
-                  { id: 'prayer', label: 'أذكار ما بعد الصلاة' },
-                ].map((c) => (
+            <div className="space-y-6">
+              {/* Real Famous Reciters MP3 Player */}
+              {adhkarCat !== 'prayer' && (
+                <div className="rounded-2xl border border-[var(--accent-gold)]/45 bg-[var(--surface-subtle)] p-5">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-start gap-3">
+                      <Headphones className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-gold)]" />
+                      <div>
+                        <p className="text-sm font-bold text-[var(--ink)]">
+                          سماع {adhkarCat === 'evening' ? 'أذكار المساء' : 'أذكار الصباح'} بصوت المشايخ
+                        </p>
+                        <p className="text-xs text-[var(--ink-muted)]">
+                          {selectedAdhkarReciter.nameAr} · {selectedAdhkarReciter.subtitleAr}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={playOrToggleAdhkarAudio}
+                        className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--accent-hover)]"
+                      >
+                        {adhkarPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                        <span>
+                          {adhkarLoading
+                            ? 'جاري التحميل...'
+                            : adhkarPlaying
+                              ? 'إيقاف مؤقت'
+                              : 'استماع الآن'}
+                        </span>
+                      </button>
+                      {(adhkarPlaying || adhkarProgress > 0) && (
+                        <button
+                          type="button"
+                          onClick={stopAdhkarAudio}
+                          aria-label="إيقاف"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--hairline)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                        >
+                          <Square className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Reciter Picker */}
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {ADHKAR_RECITERS.map((r) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => handleSelectAdhkarReciter(r.id)}
+                        className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                          adhkarReciterId === r.id
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'border border-[var(--hairline)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--accent-soft)]'
+                        }`}
+                      >
+                        {r.nameAr}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Audio Scrubber */}
+                  {(adhkarDuration > 0 || adhkarPlaying) && (
+                    <div className="mt-4 flex items-center gap-3 text-xs font-mono tabular-nums text-[var(--ink-muted)]">
+                      <span>{formatAudioTime(adhkarProgress)}</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={Math.max(1, adhkarDuration)}
+                        value={adhkarProgress}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (adhkarAudioRef.current) adhkarAudioRef.current.currentTime = val;
+                          setAdhkarProgress(val);
+                        }}
+                        className="flex-1 accent-[var(--accent)]"
+                      />
+                      <span>{formatAudioTime(adhkarDuration)}</span>
+                    </div>
+                  )}
+
+                  {adhkarError && <p className="mt-3 text-xs text-[var(--accent-gold)]">{adhkarError}</p>}
+                </div>
+              )}
+
+              {/* Category Switcher + Streak Completion Button */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { id: 'morning', label: 'أذكار الصباح' },
+                    { id: 'evening', label: 'أذكار المساء' },
+                    { id: 'prayer', label: 'أذكار ما بعد الصلاة' },
+                  ].map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setAdhkarCat(c.id as 'morning' | 'evening' | 'prayer');
+                        stopAdhkarAudio();
+                      }}
+                      className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                        adhkarCat === c.id
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'bg-[var(--surface-subtle)] text-[var(--ink)] hover:bg-[var(--accent-soft)]'
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+
+                {(adhkarCat === 'morning' || adhkarCat === 'evening') && (
                   <button
-                    key={c.id}
                     type="button"
-                    onClick={() => setAdhkarCat(c.id as 'morning' | 'evening' | 'prayer')}
-                    className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                      adhkarCat === c.id
-                        ? 'bg-[var(--accent)] text-white'
-                        : 'bg-[var(--surface-subtle)] text-[var(--ink)] hover:bg-[var(--accent-soft)]'
+                    onClick={() => handleMarkAdhkarDone(adhkarCat === 'morning')}
+                    disabled={adhkarCat === 'morning' ? morningDone : eveningDone}
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                      (adhkarCat === 'morning' ? morningDone : eveningDone)
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border border-[var(--accent-gold)]/55 bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--accent-soft)]'
                     }`}
                   >
-                    {c.label}
+                    <CheckCircle2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                    <span>
+                      {adhkarCat === 'morning'
+                        ? morningDone
+                          ? 'تم إتمام أذكار الصباح اليوم'
+                          : 'تسجيل إتمام أذكار الصباح'
+                        : eveningDone
+                          ? 'تم إتمام أذكار المساء اليوم'
+                          : 'تسجيل إتمام أذكار المساء'}
+                    </span>
                   </button>
-                ))}
+                )}
               </div>
+
               <div className="divide-y divide-[var(--hairline)]">
                 {filteredAdhkar.map((item) => {
                   const current = adhkarCounts[item.id] || 0;

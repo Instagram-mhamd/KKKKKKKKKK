@@ -1,18 +1,25 @@
 package com.abdulrahmandawood.quran.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -45,23 +52,27 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.abdulrahmandawood.quran.ui.components.AudioPlayerBar
 import com.abdulrahmandawood.quran.ui.components.SadaqahJariyahButton
 import com.abdulrahmandawood.quran.ui.components.SadaqahJariyahDialog
+import com.abdulrahmandawood.quran.ui.screens.AdhkarAudioHubScreen
 import com.abdulrahmandawood.quran.ui.screens.BookmarksAndNotesScreen
+import com.abdulrahmandawood.quran.ui.screens.DashboardScreen
 import com.abdulrahmandawood.quran.ui.screens.HomeScreen
 import com.abdulrahmandawood.quran.ui.screens.MushafReaderScreen
+import com.abdulrahmandawood.quran.ui.screens.PrayerScreen
+import com.abdulrahmandawood.quran.ui.screens.ProgressAndMoreScreen
 import com.abdulrahmandawood.quran.ui.screens.SearchScreen
-import com.abdulrahmandawood.quran.ui.screens.SettingsScreen
-import com.abdulrahmandawood.quran.ui.screens.ToolsScreen
 import com.abdulrahmandawood.quran.ui.theme.LocalQuranPalette
 import com.abdulrahmandawood.quran.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.launch
 
 private enum class AppDestination(val labelAr: String) {
-    HOME("الرئيسية"),
-    SEARCH("البحث"),
-    BOOKMARKS("الفواصل"),
-    TOOLS("الأدوات"),
-    SETTINGS("الإعدادات"),
-    READER("المصحف")
+    DASHBOARD("الرئيسية"),
+    QURAN("المصحف"),
+    PRAYER("الصلاة"),
+    ADHKAR("الأذكار"),
+    PROGRESS("إنجازاتي"),
+    SEARCH("بحث"),
+    BOOKMARKS("فواصل"),
+    READER("القراءة")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,6 +94,11 @@ fun QuranApp(viewModel: MainViewModel) {
     val khatmahPlan by viewModel.khatmahPlan.collectAsStateWithLifecycle()
     val khatmahHistory by viewModel.khatmahHistory.collectAsStateWithLifecycle()
     val tasbeehSessions by viewModel.tasbeehSessions.collectAsStateWithLifecycle()
+    val userStats by viewModel.userStats.collectAsStateWithLifecycle()
+    val prayerTimings by viewModel.prayerTimings.collectAsStateWithLifecycle()
+    val prayerLoading by viewModel.prayerLoading.collectAsStateWithLifecycle()
+    val prayerError by viewModel.prayerError.collectAsStateWithLifecycle()
+    val previewingAdhanId by viewModel.previewingAdhanId.collectAsStateWithLifecycle()
     val loadedPages by viewModel.loadedPages.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
@@ -91,7 +107,9 @@ fun QuranApp(viewModel: MainViewModel) {
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
 
-    var destination by remember { mutableStateOf(AppDestination.HOME) }
+    var destination by remember { mutableStateOf(AppDestination.DASHBOARD) }
+    var prayerInitialSubTab by remember { mutableIntStateOf(0) }
+    var adhkarInitialSubTab by remember { mutableIntStateOf(0) }
     var readerPage by remember { mutableIntStateOf(settings.lastReadPage) }
     var showSadaqahDialog by remember { mutableStateOf(false) }
 
@@ -121,7 +139,7 @@ fun QuranApp(viewModel: MainViewModel) {
                         )
                     )
                     Text(
-                        text = "الإصدار 1.0.0 · يعمل بدون إنترنت",
+                        text = "الإصدار 1.2.0 · مجاني وخالٍ من الإعلانات",
                         style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted)
                     )
                     Spacer(modifier = Modifier.height(14.dp))
@@ -129,12 +147,35 @@ fun QuranApp(viewModel: MainViewModel) {
                     Spacer(modifier = Modifier.height(8.dp))
 
                     NavigationDrawerItem(
-                        label = { Text("الفهرس والرئيسية") },
-                        selected = destination == AppDestination.HOME,
-                        onClick = { destination = AppDestination.HOME; scope.launch { drawerState.close() } }
+                        label = { Text("الرئيسية") },
+                        selected = destination == AppDestination.DASHBOARD,
+                        onClick = { destination = AppDestination.DASHBOARD; scope.launch { drawerState.close() } }
                     )
                     NavigationDrawerItem(
-                        label = { Text("البحث الذكي") },
+                        label = { Text("المصحف الشريف") },
+                        selected = destination == AppDestination.QURAN,
+                        onClick = { destination = AppDestination.QURAN; scope.launch { drawerState.close() } }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("الصلاة والقبلة والتقويم الهجري") },
+                        selected = destination == AppDestination.PRAYER,
+                        onClick = {
+                            prayerInitialSubTab = 0
+                            destination = AppDestination.PRAYER
+                            scope.launch { drawerState.close() }
+                        }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("الأذكار الصوتية والمسبحة") },
+                        selected = destination == AppDestination.ADHKAR,
+                        onClick = {
+                            adhkarInitialSubTab = 0
+                            destination = AppDestination.ADHKAR
+                            scope.launch { drawerState.close() }
+                        }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("البحث في القرآن") },
                         selected = destination == AppDestination.SEARCH,
                         onClick = { destination = AppDestination.SEARCH; scope.launch { drawerState.close() } }
                     )
@@ -144,14 +185,9 @@ fun QuranApp(viewModel: MainViewModel) {
                         onClick = { destination = AppDestination.BOOKMARKS; scope.launch { drawerState.close() } }
                     )
                     NavigationDrawerItem(
-                        label = { Text("الختمة والمسبحة والأذكار") },
-                        selected = destination == AppDestination.TOOLS,
-                        onClick = { destination = AppDestination.TOOLS; scope.launch { drawerState.close() } }
-                    )
-                    NavigationDrawerItem(
-                        label = { Text("الإعدادات وحول التطبيق") },
-                        selected = destination == AppDestination.SETTINGS,
-                        onClick = { destination = AppDestination.SETTINGS; scope.launch { drawerState.close() } }
+                        label = { Text("إنجازاتي والختمة والإعدادات") },
+                        selected = destination == AppDestination.PROGRESS,
+                        onClick = { destination = AppDestination.PROGRESS; scope.launch { drawerState.close() } }
                     )
 
                     Spacer(modifier = Modifier.weight(1f))
@@ -174,13 +210,30 @@ fun QuranApp(viewModel: MainViewModel) {
                         ),
                         title = {
                             Text(
-                                text = "القرآن الكريم",
+                                text = when (destination) {
+                                    AppDestination.DASHBOARD -> "القرآن الكريم"
+                                    AppDestination.QURAN -> "المصحف الشريف"
+                                    AppDestination.PRAYER -> "الصلاة والقبلة"
+                                    AppDestination.ADHKAR -> "الأذكار والمسبحة"
+                                    AppDestination.PROGRESS -> "إنجازاتي والمزيد"
+                                    AppDestination.SEARCH -> "البحث في الآيات"
+                                    AppDestination.BOOKMARKS -> "الفواصل والملاحظات"
+                                    AppDestination.READER -> ""
+                                },
                                 fontWeight = FontWeight.Bold
                             )
                         },
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                 Icon(Icons.Default.Menu, contentDescription = "القائمة الجانبية")
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { destination = AppDestination.SEARCH }) {
+                                Icon(Icons.Default.Search, contentDescription = "بحث")
+                            }
+                            IconButton(onClick = { destination = AppDestination.BOOKMARKS }) {
+                                Icon(Icons.Default.Bookmark, contentDescription = "فواصل")
                             }
                         }
                     )
@@ -201,34 +254,34 @@ fun QuranApp(viewModel: MainViewModel) {
                     if (destination != AppDestination.READER) {
                         NavigationBar(containerColor = palette.surface) {
                             NavigationBarItem(
-                                selected = destination == AppDestination.HOME,
-                                onClick = { destination = AppDestination.HOME },
+                                selected = destination == AppDestination.DASHBOARD,
+                                onClick = { destination = AppDestination.DASHBOARD },
                                 icon = { Icon(Icons.Default.Home, contentDescription = null) },
                                 label = { Text("الرئيسية") }
                             )
                             NavigationBarItem(
-                                selected = destination == AppDestination.SEARCH,
-                                onClick = { destination = AppDestination.SEARCH },
-                                icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                                label = { Text("بحث") }
+                                selected = destination == AppDestination.QURAN || destination == AppDestination.SEARCH || destination == AppDestination.BOOKMARKS,
+                                onClick = { destination = AppDestination.QURAN },
+                                icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
+                                label = { Text("المصحف") }
                             )
                             NavigationBarItem(
-                                selected = destination == AppDestination.BOOKMARKS,
-                                onClick = { destination = AppDestination.BOOKMARKS },
-                                icon = { Icon(Icons.Default.Bookmark, contentDescription = null) },
-                                label = { Text("فواصل") }
-                            )
-                            NavigationBarItem(
-                                selected = destination == AppDestination.TOOLS,
-                                onClick = { destination = AppDestination.TOOLS },
+                                selected = destination == AppDestination.PRAYER,
+                                onClick = { destination = AppDestination.PRAYER },
                                 icon = { Icon(Icons.Default.Mosque, contentDescription = null) },
-                                label = { Text("أدوات") }
+                                label = { Text("الصلاة") }
                             )
                             NavigationBarItem(
-                                selected = destination == AppDestination.SETTINGS,
-                                onClick = { destination = AppDestination.SETTINGS },
-                                icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                label = { Text("المزيد") }
+                                selected = destination == AppDestination.ADHKAR,
+                                onClick = { destination = AppDestination.ADHKAR },
+                                icon = { Icon(Icons.Default.SelfImprovement, contentDescription = null) },
+                                label = { Text("الأذكار") }
+                            )
+                            NavigationBarItem(
+                                selected = destination == AppDestination.PROGRESS,
+                                onClick = { destination = AppDestination.PROGRESS },
+                                icon = { Icon(Icons.Default.EmojiEvents, contentDescription = null) },
+                                label = { Text("إنجازاتي") }
                             )
                         }
                     }
@@ -241,11 +294,29 @@ fun QuranApp(viewModel: MainViewModel) {
                     .padding(innerPadding)
             ) {
                 when (destination) {
-                    AppDestination.HOME -> HomeScreen(
+                    AppDestination.DASHBOARD -> DashboardScreen(
+                        settings = settings,
+                        timings = prayerTimings,
+                        stats = userStats,
+                        onContinueReading = { openReader(it) },
+                        onOpenQuranTab = { destination = AppDestination.QURAN },
+                        onOpenPrayerTab = { sub ->
+                            prayerInitialSubTab = sub
+                            destination = AppDestination.PRAYER
+                        },
+                        onOpenAdhkarTab = { sub ->
+                            adhkarInitialSubTab = sub
+                            destination = AppDestination.ADHKAR
+                        },
+                        onOpenProgressTab = { destination = AppDestination.PROGRESS },
+                        onOpenSadaqahDialog = { showSadaqahDialog = true }
+                    )
+
+                    AppDestination.QURAN -> HomeScreen(
                         surahs = surahs,
                         juzs = juzs,
                         khatmahBookmark = khatmahBookmark,
-                        lastReadPage = settings.lastReadPage,
+                        lastReadPage = if (settings.lastSavedAtMillis > 0L) settings.lastSavedPage else settings.lastReadPage,
                         cachedPageCount = cachedPageCount,
                         downloadProgress = downloadProgress,
                         onOpenPage = { openReader(it) },
@@ -258,8 +329,11 @@ fun QuranApp(viewModel: MainViewModel) {
                         loadedPages = loadedPages,
                         settings = settings,
                         highlightedAyahKey = highlightedAyahKey,
-                        onBack = { destination = AppDestination.HOME },
+                        onBack = { destination = AppDestination.DASHBOARD },
                         onPageVisible = { viewModel.onPageVisible(it) },
+                        onSaveProgress = { page, surahName, ayah ->
+                            viewModel.saveReadingProgress(page, surahName, ayah)
+                        },
                         onRetryPage = { viewModel.loadPage(it, forceRefresh = true) },
                         onBookmark = { ayah, category -> viewModel.saveBookmark(ayah, category) },
                         onLoadNote = { surah, ayah -> viewModel.getNoteForAyah(surah, ayah)?.noteText.orEmpty() },
@@ -272,6 +346,63 @@ fun QuranApp(viewModel: MainViewModel) {
                         onSetLineSpacing = { viewModel.setLineSpacing(it) },
                         onSetFontStyle = { viewModel.setFontStyle(it) },
                         onSetKeepScreenOn = { viewModel.setKeepScreenOn(it) }
+                    )
+
+                    AppDestination.PRAYER -> PrayerScreen(
+                        settings = settings,
+                        timings = prayerTimings,
+                        isLoading = prayerLoading,
+                        errorText = prayerError,
+                        previewingAdhanId = previewingAdhanId,
+                        initialSubTab = prayerInitialSubTab,
+                        onRefresh = { viewModel.refreshPrayerTimings() },
+                        onSelectCity = { viewModel.selectCityPreset(it) },
+                        onUpdateGps = { lat, lon -> viewModel.updateGpsCoordinates(lat, lon) },
+                        onUpdateAdhanPrefs = { en, pre, voice -> viewModel.updateAdhanPreferences(en, pre, voice) },
+                        onPreviewAdhan = { viewModel.previewAdhan(it) },
+                        onUpdateOccasionAlerts = { w, m, d, r -> viewModel.updateOccasionAlerts(w, m, d, r) }
+                    )
+
+                    AppDestination.ADHKAR -> AdhkarAudioHubScreen(
+                        selectedReciterId = settings.adhkarReciterId,
+                        stats = userStats,
+                        initialSubTab = adhkarInitialSubTab,
+                        khatmahPlan = khatmahPlan,
+                        khatmahHistory = khatmahHistory,
+                        tasbeehSoundEnabled = settings.tasbeehSoundEnabled,
+                        tasbeehSessions = tasbeehSessions,
+                        onSelectReciter = { viewModel.setAdhkarReciter(it) },
+                        onMarkAdhkarDone = { viewModel.markAdhkarCompleted(it) },
+                        onToggleTasbeehSound = { viewModel.setTasbeehSound(it) },
+                        onSaveTasbeehSession = { key, count, note -> viewModel.saveTasbeehSession(key, count, note) },
+                        onDeleteTasbeehSession = { viewModel.deleteTasbeehSession(it) },
+                        onUpdateKhatmah = { days, page, reminder, hour, minute ->
+                            viewModel.updateKhatmahPlan(days, page, reminder, hour, minute)
+                        },
+                        onCompleteTodayWird = { viewModel.completeTodayWird() },
+                        onDeleteKhatmahHistory = { viewModel.deleteKhatmahHistory(it) },
+                        onOpenPage = { openReader(it) },
+                        observeTasbeeh = { viewModel.observeTasbeeh(it) },
+                        onSaveTasbeeh = { key, count -> viewModel.saveTasbeeh(key, count) }
+                    )
+
+                    AppDestination.PROGRESS -> ProgressAndMoreScreen(
+                        stats = userStats,
+                        settings = settings,
+                        cachedPageCount = cachedPageCount,
+                        khatmahPlan = khatmahPlan,
+                        khatmahHistory = khatmahHistory,
+                        onUpdateKhatmah = { days, page, reminder, hour, minute ->
+                            viewModel.updateKhatmahPlan(days, page, reminder, hour, minute)
+                        },
+                        onCompleteTodayWird = { viewModel.completeTodayWird() },
+                        onDeleteKhatmahHistory = { viewModel.deleteKhatmahHistory(it) },
+                        onOpenPage = { openReader(it) },
+                        onSetTheme = { viewModel.setTheme(it) },
+                        onSetKeepScreenOn = { viewModel.setKeepScreenOn(it) },
+                        onSelectReciter = { viewModel.selectReciter(it) },
+                        onStartOfflineDownload = { viewModel.startFullOfflineDownload() },
+                        onOpenSadaqahDialog = { showSadaqahDialog = true }
                     )
 
                     AppDestination.SEARCH -> SearchScreen(
@@ -288,36 +419,6 @@ fun QuranApp(viewModel: MainViewModel) {
                         onOpenPageAndAyah = { page, key -> openReader(page, key) },
                         onDeleteBookmark = { viewModel.deleteBookmark(it) },
                         onDeleteNote = { viewModel.deleteNote(it) }
-                    )
-
-                    AppDestination.TOOLS -> ToolsScreen(
-                        khatmahPlan = khatmahPlan,
-                        khatmahHistory = khatmahHistory,
-                        tasbeehSoundEnabled = settings.tasbeehSoundEnabled,
-                        tasbeehSessions = tasbeehSessions,
-                        onToggleTasbeehSound = { viewModel.setTasbeehSound(it) },
-                        onSaveTasbeehSession = { key, count, note ->
-                            viewModel.saveTasbeehSession(key, count, note)
-                        },
-                        onDeleteTasbeehSession = { viewModel.deleteTasbeehSession(it) },
-                        onUpdateKhatmah = { days, page, reminder, hour, minute ->
-                            viewModel.updateKhatmahPlan(days, page, reminder, hour, minute)
-                        },
-                        onCompleteTodayWird = { viewModel.completeTodayWird() },
-                        onDeleteKhatmahHistory = { viewModel.deleteKhatmahHistory(it) },
-                        onOpenPage = { openReader(it) },
-                        observeTasbeeh = { viewModel.observeTasbeeh(it) },
-                        onSaveTasbeeh = { key, count -> viewModel.saveTasbeeh(key, count) }
-                    )
-
-                    AppDestination.SETTINGS -> SettingsScreen(
-                        settings = settings,
-                        cachedPageCount = cachedPageCount,
-                        onSetTheme = { viewModel.setTheme(it) },
-                        onSetKeepScreenOn = { viewModel.setKeepScreenOn(it) },
-                        onSelectReciter = { viewModel.selectReciter(it) },
-                        onStartOfflineDownload = { viewModel.startFullOfflineDownload() },
-                        onOpenSadaqahDialog = { showSadaqahDialog = true }
                     )
                 }
             }

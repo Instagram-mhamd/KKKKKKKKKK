@@ -11,6 +11,7 @@ import com.abdulrahmandawood.quran.domain.model.KhatmahPlan
 import com.abdulrahmandawood.quran.domain.model.QuranPage
 import com.abdulrahmandawood.quran.domain.model.Reciter
 import com.abdulrahmandawood.quran.domain.model.Surah
+import com.abdulrahmandawood.quran.domain.model.DailyActivityRecord
 import com.abdulrahmandawood.quran.domain.model.TasbeehSession
 import kotlinx.coroutines.flow.Flow
 
@@ -42,7 +43,12 @@ interface QuranRepository {
     fun observeTasbeehSessions(): Flow<List<TasbeehSession>>
     suspend fun saveTasbeehSession(session: TasbeehSession)
     suspend fun deleteTasbeehSession(id: Long)
+    fun observeDailyActivities(): Flow<List<DailyActivityRecord>>
+    suspend fun incrementPagesRead(dateKey: String, pagesDelta: Int = 1)
+    suspend fun markAdhkarDone(dateKey: String, isMorning: Boolean)
+    suspend fun addTasbeehTotal(dateKey: String, delta: Int)
     suspend fun downloadSurahAudio(reciter: Reciter, surahNumber: Int, ayahCount: Int, onProgress: (Float) -> Unit): Result<Unit>
     fun isSurahAudioDownloaded(reciter: Reciter, surahNumber: Int, ayahCount: Int): Boolean
     fun getLocalAudioPathIfExists(reciter: Reciter, surahNumber: Int, ayahNumber: Int): String?
 }
+
