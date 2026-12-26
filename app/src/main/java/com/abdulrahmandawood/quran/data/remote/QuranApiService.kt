@@ -9,6 +9,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 data class RemoteVerseItem(
@@ -22,33 +23,107 @@ data class RemoteInfoMetadata(
     val sajdaKeys: Set<String>
 )
 
+/**
+ * Uses 100% free, unlimited global CDNs and open APIs with multi-mirror fallbacks:
+ * - Primary Quran Uthmani: jsDelivr CDN (fawazahmed0/quran-api) -> {"pages": [...]}
+ * - Fallback 1: jsDelivr unminified .json
+ * - Fallback 2: GitHub Raw mirror (fawazahmed0/quran-api)
+ * - Fallback 3: api.alquran.cloud/v1/page/{pageNo}/quran-uthmani -> {"data": {"ayahs": [...]}}
+ *
+ * - Primary Tafsir Muyassar: jsDelivr CDN (spa5k/tafsir_api) cached per surah (unlimited!)
+ * - Fallback Tafsir: api.alquran.cloud/v1/page/{pageNo}/ar.muyassar
+ */
 class QuranApiService(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 ) {
-    private val baseCdn = "https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1"
+    private val jsDelivrQuranBase = "https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1"
+    private val rawGitHubQuranBase = "https://raw.githubusercontent.com/fawazahmed0/quran-api/1"
+    private val jsDelivrTafsirBase = "https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/ar-tafsir-muyassar"
+    private val alQuranCloudBase = "https://api.alquran.cloud/v1/page"
 
-    suspend fun fetchUthmaniPage(pageNo: Int): List<RemoteVerseItem> {
-        val minUrl = "$baseCdn/editions/ara-quranuthmanihaf/pages/$pageNo.min.json"
-        val fullUrl = "$baseCdn/editions/ara-quranuthmanihaf/pages/$pageNo.json"
-        val body = fetchWithFallback(minUrl, fullUrl)
-        return parseVerses(body)
+    // In-memory cache of Surah Tafsir maps so flipping pages or bulk downloading stays ultra-fast
+    private val surahTafsirCache = ConcurrentHashMap<Int, Map<String, String>>()
+
+    suspend fun fetchUthmaniPage(pageNo: Int): List<RemoteVerseItem> = withContext(Dispatchers.IO) {
+        val urls = listOf(
+            "$jsDelivrQuranBase/editions/ara-quranuthmanihaf/pages/$pageNo.min.json",
+            "$jsDelivrQuranBase/editions/ara-quranuthmanihaf/pages/$pageNo.json",
+            "$rawGitHubQuranBase/editions/ara-quranuthmanihaf/pages/$pageNo.min.json",
+            "$alQuranCloudBase/$pageNo/quran-uthmani"
+        )
+        var lastError: Throwable? = null
+        for (url in urls) {
+            try {
+                val body = executeGet(url)
+                val parsed = parseVerses(body)
+                if (parsed.isNotEmpty()) {
+                    return@withContext parsed
+                }
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw (lastError ?: IOException("تعذر تحميل الصفحة $pageNo من جميع المصادر"))
     }
 
-    suspend fun fetchTafsirMuyassarPage(pageNo: Int): Map<String, String> {
-        val minUrl = "$baseCdn/editions/ara-quranalmuyassar/pages/$pageNo.min.json"
-        val fullUrl = "$baseCdn/editions/ara-quranalmuyassar/pages/$pageNo.json"
-        return runCatching {
-            val body = fetchWithFallback(minUrl, fullUrl)
+    suspend fun fetchTafsirMuyassarPage(
+        pageNo: Int,
+        surahsOnPage: Set<Int> = emptySet()
+    ): Map<String, String> = withContext(Dispatchers.IO) {
+        // 1. Primary: jsDelivr CDN (100% free & unlimited requests), cached per surah
+        if (surahsOnPage.isNotEmpty()) {
+            val combined = mutableMapOf<String, String>()
+            var allLoaded = true
+            for (surah in surahsOnPage) {
+                val cached = surahTafsirCache[surah]
+                if (cached != null) {
+                    combined.putAll(cached)
+                } else {
+                    val fetched = fetchTafsirForSurahFromCdn(surah)
+                    if (fetched.isNotEmpty()) {
+                        surahTafsirCache[surah] = fetched
+                        combined.putAll(fetched)
+                    } else {
+                        allLoaded = false
+                    }
+                }
+            }
+            if (combined.isNotEmpty() && allLoaded) {
+                return@withContext combined
+            }
+        }
+
+        // 2. Fallback: api.alquran.cloud page-level Tafsir Muyassar
+        runCatching {
+            val body = executeGet("$alQuranCloudBase/$pageNo/ar.muyassar")
             parseVerses(body).associate { "${it.chapter}:${it.verse}" to it.text }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun fetchTafsirForSurahFromCdn(surahNo: Int): Map<String, String> {
+        return runCatching {
+            val body = executeGet("$jsDelivrTafsirBase/$surahNo.json")
+            val array = JSONArray(body)
+            val map = HashMap<String, String>(array.length())
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val s = obj.optInt("surah", surahNo)
+                val a = obj.optInt("ayah", 0)
+                val text = obj.optString("text", "").trim()
+                if (s > 0 && a > 0 && text.isNotEmpty()) {
+                    map["$s:$a"] = text
+                }
+            }
+            map
         }.getOrDefault(emptyMap())
     }
 
     suspend fun fetchInfoMetadata(): RemoteInfoMetadata? = withContext(Dispatchers.IO) {
         runCatching {
-            val body = fetchWithFallback("$baseCdn/info.min.json", "$baseCdn/info.json")
+            val body = fetchWithFallback("$jsDelivrQuranBase/info.min.json", "$jsDelivrQuranBase/info.json")
             val root = JSONObject(body)
             val chapters = root.optJSONArray("chapters") ?: JSONArray()
             val startPages = mutableMapOf<Int, Int>()
@@ -114,19 +189,49 @@ class QuranApiService(
         }
     }
 
+    /**
+     * Parses responses from ALL supported mirrors:
+     * 1. fawazahmed0/quran-api pages endpoint: {"pages": [{"chapter":1,"verse":1,"text":"..."}]}
+     * 2. fawazahmed0/quran-api edition endpoint: {"quran": [...]}
+     * 3. api.alquran.cloud page endpoint: {"data": {"ayahs": [{"surah":{"number":1},"numberInSurah":1,"text":"..."}]}}
+     */
     private fun parseVerses(jsonString: String): List<RemoteVerseItem> {
         val root = JSONObject(jsonString)
-        val array = root.optJSONArray("quran") ?: return emptyList()
-        val items = ArrayList<RemoteVerseItem>(array.length())
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
-            val chapter = obj.optInt("chapter", 0)
-            val verse = obj.optInt("verse", 0)
-            val text = obj.optString("text", "").trim()
-            if (chapter > 0 && verse > 0 && text.isNotEmpty()) {
-                items.add(RemoteVerseItem(chapter, verse, text))
+
+        // Case 1 & 2: jsDelivr / GitHub Raw fawazahmed0 format
+        val directArray = root.optJSONArray("pages")
+            ?: root.optJSONArray("quran")
+            ?: root.optJSONArray("chapter")
+        if (directArray != null && directArray.length() > 0) {
+            val items = ArrayList<RemoteVerseItem>(directArray.length())
+            for (i in 0 until directArray.length()) {
+                val obj = directArray.optJSONObject(i) ?: continue
+                val chapter = obj.optInt("chapter", 0)
+                val verse = obj.optInt("verse", 0)
+                val text = obj.optString("text", "").trim().removePrefix("\uFEFF")
+                if (chapter > 0 && verse > 0 && text.isNotEmpty()) {
+                    items.add(RemoteVerseItem(chapter, verse, text))
+                }
             }
+            if (items.isNotEmpty()) return items
         }
-        return items
+
+        // Case 3: api.alquran.cloud format
+        val ayahsArray = root.optJSONObject("data")?.optJSONArray("ayahs")
+        if (ayahsArray != null && ayahsArray.length() > 0) {
+            val items = ArrayList<RemoteVerseItem>(ayahsArray.length())
+            for (i in 0 until ayahsArray.length()) {
+                val obj = ayahsArray.optJSONObject(i) ?: continue
+                val chapter = obj.optJSONObject("surah")?.optInt("number", 0) ?: 0
+                val verse = obj.optInt("numberInSurah", 0)
+                val text = obj.optString("text", "").trim().removePrefix("\uFEFF")
+                if (chapter > 0 && verse > 0 && text.isNotEmpty()) {
+                    items.add(RemoteVerseItem(chapter, verse, text))
+                }
+            }
+            return items
+        }
+
+        return emptyList()
     }
 }

@@ -111,7 +111,8 @@ class QuranRepositoryImpl(
             runCatching {
                 val remoteVerses = apiService.fetchUthmaniPage(safePage)
                 require(remoteVerses.isNotEmpty()) { "الصفحة فارغة أو تعذر تحميلها" }
-                val tafsirMap = apiService.fetchTafsirMuyassarPage(safePage)
+                val surahsOnPage = remoteVerses.map { it.chapter }.toSet()
+                val tafsirMap = apiService.fetchTafsirMuyassarPage(safePage, surahsOnPage)
                 val juz = QuranConstants.juzForPage(safePage)
                 val hizb = QuranConstants.hizbForPage(safePage)
                 val primarySurahNum = remoteVerses.first().chapter

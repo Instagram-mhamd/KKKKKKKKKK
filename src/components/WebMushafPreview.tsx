@@ -78,28 +78,71 @@ export function WebMushafPreview() {
           }
         }
 
-        const [uthmaniData, tafsirData] = await Promise.all([
+        const uthmaniData = await fetchWithFallback(
+          `${CDN_BASE}/editions/ara-quranuthmanihaf/pages/${pageNo}.min.json`,
+          `https://raw.githubusercontent.com/fawazahmed0/quran-api/1/editions/ara-quranuthmanihaf/pages/${pageNo}.min.json`
+        ).catch(() =>
           fetchWithFallback(
-            `${CDN_BASE}/editions/ara-quranuthmanihaf/pages/${pageNo}.min.json`,
-            `${CDN_BASE}/editions/ara-quranuthmanihaf/pages/${pageNo}.json`
-          ),
-          fetchWithFallback(
-            `${CDN_BASE}/editions/ara-quranalmuyassar/pages/${pageNo}.min.json`,
-            `${CDN_BASE}/editions/ara-quranalmuyassar/pages/${pageNo}.json`
-          ).catch(() => ({ quran: [] })),
-        ]);
+            `${CDN_BASE}/editions/ara-quranuthmanihaf/pages/${pageNo}.json`,
+            `https://api.alquran.cloud/v1/page/${pageNo}/quran-uthmani`
+          )
+        );
 
+        const rawVerses: { chapter: number; verse: number; text: string }[] = Array.isArray(uthmaniData?.pages)
+          ? uthmaniData.pages
+          : Array.isArray(uthmaniData?.quran)
+            ? uthmaniData.quran
+            : (uthmaniData?.data?.ayahs || []).map((a: { surah?: { number?: number }; numberInSurah?: number; text?: string }) => ({
+                chapter: a.surah?.number || 0,
+                verse: a.numberInSurah || 0,
+                text: (a.text || '').replace(/^\uFEFF/, ''),
+              }));
+
+        const uniqueSurahs = Array.from(new Set(rawVerses.map((v) => v.chapter).filter(Boolean)));
         const tafsirMap = new Map<string, string>();
-        for (const t of tafsirData?.quran || []) {
-          tafsirMap.set(`${t.chapter}:${t.verse}`, t.text);
+
+        await Promise.all(
+          uniqueSurahs.map(async (surahNum) => {
+            try {
+              const tRes = await fetch(
+                `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/ar-tafsir-muyassar/${surahNum}.json`
+              );
+              if (tRes.ok) {
+                const tArr = await tRes.json();
+                if (Array.isArray(tArr)) {
+                  for (const item of tArr) {
+                    tafsirMap.set(`${item.surah || surahNum}:${item.ayah}`, item.text || '');
+                  }
+                }
+              }
+            } catch {
+              // ignore individual surah tafsir failure
+            }
+          })
+        );
+
+        if (tafsirMap.size === 0) {
+          try {
+            const fbRes = await fetch(`https://api.alquran.cloud/v1/page/${pageNo}/ar.muyassar`);
+            if (fbRes.ok) {
+              const fbJson = await fbRes.json();
+              for (const a of fbJson?.data?.ayahs || []) {
+                tafsirMap.set(`${a.surah?.number}:${a.numberInSurah}`, a.text || '');
+              }
+            }
+          } catch {
+            // ignore
+          }
         }
 
-        const mapped: WebAyah[] = (uthmaniData?.quran || []).map((v: { chapter: number; verse: number; text: string }) => ({
-          chapter: v.chapter,
-          verse: v.verse,
-          text: v.text,
-          tafsir: tafsirMap.get(`${v.chapter}:${v.verse}`) || '',
-        }));
+        const mapped: WebAyah[] = rawVerses
+          .filter((v) => v.chapter > 0 && v.verse > 0 && v.text)
+          .map((v) => ({
+            chapter: v.chapter,
+            verse: v.verse,
+            text: v.text.replace(/^\uFEFF/, '').trim(),
+            tafsir: tafsirMap.get(`${v.chapter}:${v.verse}`) || '',
+          }));
 
         if (active) {
           setAyahs(mapped);
