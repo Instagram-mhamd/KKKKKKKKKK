@@ -222,7 +222,7 @@ fun AdhkarAudioHubScreen(
             else -> DhikrCategory.AFTER_PRAYER
         }
         val itemsList = remember(category) {
-            QuranConstants.DEFAULT_ADHKAR.filter { it.category == category }
+            QuranConstants.ADHKAR.filter { it.category == category }
         }
         val isMorning = subTab == 0
         val isEvening = subTab == 1
