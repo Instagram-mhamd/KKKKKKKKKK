@@ -54,33 +54,35 @@ class QuranRepositoryImpl(
 
     override fun observeCachedPageCount(): Flow<Int> = dao.observeCachedPageCount()
 
-    override suspend fun ensureIndexSeeded() = withContext(Dispatchers.IO) {
-        if (dao.getSurahCount() < 114) {
-            dao.insertSurahs(
-                QuranConstants.SURAHS.map {
-                    SurahEntity(it.number, it.nameAr, it.revelationTypeAr, it.ayahCount, it.startPage)
+    override suspend fun ensureIndexSeeded() {
+        withContext(Dispatchers.IO) {
+            if (dao.getSurahCount() < 114) {
+                dao.insertSurahs(
+                    QuranConstants.SURAHS.map {
+                        SurahEntity(it.number, it.nameAr, it.revelationTypeAr, it.ayahCount, it.startPage)
+                    }
+                )
+                dao.insertJuzs(
+                    QuranConstants.JUZS.map {
+                        JuzEntity(it.number, it.nameAr, it.startPage, it.startSurahName, it.startAyah, it.hizbStart)
+                    }
+                )
+            }
+            // Optionally sync exact start pages from jsDelivr info.json if online
+            runCatching {
+                val info = apiService.fetchInfoMetadata()
+                if (info != null && info.chapterStartPages.size == 114) {
+                    val updated = QuranConstants.SURAHS.map { s ->
+                        SurahEntity(
+                            s.number,
+                            s.nameAr,
+                            s.revelationTypeAr,
+                            s.ayahCount,
+                            info.chapterStartPages[s.number] ?: s.startPage
+                        )
+                    }
+                    dao.insertSurahs(updated)
                 }
-            )
-            dao.insertJuzs(
-                QuranConstants.JUZS.map {
-                    JuzEntity(it.number, it.nameAr, it.startPage, it.startSurahName, it.startAyah, it.hizbStart)
-                }
-            )
-        }
-        // Optionally sync exact start pages from jsDelivr info.json if online
-        runCatching {
-            val info = apiService.fetchInfoMetadata()
-            if (info != null && info.chapterStartPages.size == 114) {
-                val updated = QuranConstants.SURAHS.map { s ->
-                    SurahEntity(
-                        s.number,
-                        s.nameAr,
-                        s.revelationTypeAr,
-                        s.ayahCount,
-                        info.chapterStartPages[s.number] ?: s.startPage
-                    )
-                }
-                dao.insertSurahs(updated)
             }
         }
     }
