@@ -114,12 +114,13 @@ fun PrayerScreen(
         }
     }
 
-    val requestGps = {
+    val requestGps: () -> Unit = {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (fine == PackageManager.PERMISSION_GRANTED || coarse == PackageManager.PERMISSION_GRANTED) {
-            fetchLastKnownLocation(context)?.let { (lat, lon) ->
-                onUpdateGps(lat, lon)
+            val loc = fetchLastKnownLocation(context)
+            if (loc != null) {
+                onUpdateGps(loc.first, loc.second)
             }
         } else {
             locationLauncher.launch(
