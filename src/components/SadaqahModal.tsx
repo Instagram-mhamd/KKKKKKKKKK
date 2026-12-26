@@ -1,6 +1,4 @@
-import { useState } from 'react';
-import { Copy, Share2, X, Check } from 'lucide-react';
-import { SADAQAH_TEXT } from '../data/quranMeta';
+import { X } from 'lucide-react';
 
 interface SadaqahModalProps {
   open: boolean;
@@ -8,38 +6,7 @@ interface SadaqahModalProps {
 }
 
 export function SadaqahModal({ open, onClose }: SadaqahModalProps) {
-  const [copied, setCopied] = useState(false);
-
   if (!open) return null;
-
-  const shareUrl = typeof window !== 'undefined' ? window.location.href : 'https://github.com/abdulrahmandawood/AlQuranAlKareem';
-  const shareText = `تطبيق القرآن الكريم — ${SADAQAH_TEXT}\n${shareUrl}`;
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  };
-
-  const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'القرآن الكريم',
-          text: shareText,
-          url: shareUrl,
-        });
-        return;
-      } catch {
-        // Fallback to copy
-      }
-    }
-    await handleCopy();
-  };
 
   return (
     <div
@@ -78,22 +45,13 @@ export function SadaqahModal({ open, onClose }: SadaqahModalProps) {
           اللهم اغفر لهم وارحمهم، واجعل القرآن الكريم ربيع قلوبنا ونور صدورنا وجلاء أحزاننا.
         </p>
 
-        <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+        <div className="mt-6 flex justify-center">
           <button
             type="button"
-            onClick={handleShare}
-            className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent)] px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+            onClick={onClose}
+            className="inline-flex items-center justify-center whitespace-nowrap rounded-xl bg-[var(--accent)] px-8 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
           >
-            <Share2 className="h-4 w-4 shrink-0" />
-            <span>مشاركة التطبيق كصدقة جارية</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-[var(--hairline)] bg-[var(--surface-subtle)] px-4 py-3 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-[var(--accent-soft)]"
-          >
-            {copied ? <Check className="h-4 w-4 shrink-0 text-[var(--accent)]" /> : <Copy className="h-4 w-4 shrink-0" />}
-            <span>{copied ? 'تم النسخ' : 'نسخ رابط المشاركة'}</span>
+            إغلاق
           </button>
         </div>
       </div>

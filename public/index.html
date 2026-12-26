@@ -265,10 +265,6 @@
           <button type="button" class="sadaqah-btn" id="openSadaqahTop">
             تم تطويره صدقة جارية من قبل ABDULRAHMAN DAWOOD
           </button>
-          <div class="share-row">
-            <button type="button" class="outline-btn" id="sharePageBtn">مشاركة رابط الصفحة</button>
-            <button type="button" class="outline-btn" id="copyPageBtn">نسخ رابط التحميل</button>
-          </div>
         </div>
       </section>
 
@@ -334,55 +330,16 @@
         اللهم اغفر لهم وارحمهم، واجعل القرآن الكريم ربيع قلوبنا ونور صدورنا.
       </p>
       <div class="share-row" style="margin-top: 18px;">
-        <button type="button" class="sadaqah-btn" id="dialogShareBtn" style="width:auto;">مشاركة التطبيق كصدقة جارية</button>
-        <button type="button" class="outline-btn" id="dialogCopyBtn">نسخ رابط المشاركة</button>
         <button type="button" class="outline-btn" id="closeDialogBtn">إغلاق</button>
       </div>
     </dialog>
 
-    <div class="toast" id="toast"></div>
-
     <script>
       const dialog = document.getElementById("sadaqahDialog");
-      const toast = document.getElementById("toast");
-
-      function showToast(msg) {
-        toast.textContent = msg;
-        toast.style.display = "block";
-        setTimeout(() => { toast.style.display = "none"; }, 2600);
-      }
-
-      async function shareApp() {
-        const shareData = {
-          title: "القرآن الكريم — تطبيق أندرويد",
-          text: "تطبيق القرآن الكريم (صدقة جارية من قبل ABDULRAHMAN DAWOOD) — تحميل مباشر:",
-          url: window.location.href
-        };
-        if (navigator.share) {
-          try {
-            await navigator.share(shareData);
-            return;
-          } catch (_) {}
-        }
-        copyLink();
-      }
-
-      async function copyLink() {
-        try {
-          await navigator.clipboard.writeText(window.location.href);
-          showToast("تم نسخ رابط المشاركة");
-        } catch (_) {
-          showToast("تعذر النسخ التلقائي — انسخ الرابط من شريط العنوان");
-        }
-      }
 
       document.getElementById("openSadaqahTop").addEventListener("click", () => dialog.showModal());
       document.getElementById("openSadaqahFooter").addEventListener("click", () => dialog.showModal());
       document.getElementById("closeDialogBtn").addEventListener("click", () => dialog.close());
-      document.getElementById("sharePageBtn").addEventListener("click", shareApp);
-      document.getElementById("copyPageBtn").addEventListener("click", copyLink);
-      document.getElementById("dialogShareBtn").addEventListener("click", shareApp);
-      document.getElementById("dialogCopyBtn").addEventListener("click", copyLink);
     </script>
   </body>
 </html>

@@ -7,7 +7,6 @@ import com.abdulrahmandawood.quran.domain.model.Surah
 
 object QuranConstants {
     const val TOTAL_PAGES = 604
-    const val SHARE_APP_URL = "https://github.com/abdulrahmandawood/AlQuranAlKareem"
     const val SADAQAH_BUTTON_TEXT = "تم تطويره صدقة جارية من قبل ABDULRAHMAN DAWOOD"
     const val BASMALAH = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
 
