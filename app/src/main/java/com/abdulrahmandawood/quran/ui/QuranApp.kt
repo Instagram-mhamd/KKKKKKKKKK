@@ -82,6 +82,7 @@ fun QuranApp(viewModel: MainViewModel) {
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val khatmahPlan by viewModel.khatmahPlan.collectAsStateWithLifecycle()
     val khatmahHistory by viewModel.khatmahHistory.collectAsStateWithLifecycle()
+    val tasbeehSessions by viewModel.tasbeehSessions.collectAsStateWithLifecycle()
     val loadedPages by viewModel.loadedPages.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
@@ -292,6 +293,13 @@ fun QuranApp(viewModel: MainViewModel) {
                     AppDestination.TOOLS -> ToolsScreen(
                         khatmahPlan = khatmahPlan,
                         khatmahHistory = khatmahHistory,
+                        tasbeehSoundEnabled = settings.tasbeehSoundEnabled,
+                        tasbeehSessions = tasbeehSessions,
+                        onToggleTasbeehSound = { viewModel.setTasbeehSound(it) },
+                        onSaveTasbeehSession = { key, count, note ->
+                            viewModel.saveTasbeehSession(key, count, note)
+                        },
+                        onDeleteTasbeehSession = { viewModel.deleteTasbeehSession(it) },
                         onUpdateKhatmah = { days, page, reminder, hour, minute ->
                             viewModel.updateKhatmahPlan(days, page, reminder, hour, minute)
                         },

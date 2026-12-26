@@ -127,6 +127,14 @@ data class KhatmahHistoryItem(
     val startedAtMillis: Long
 )
 
+data class TasbeehSession(
+    val id: Long = 0,
+    val dhikrKey: String,
+    val count: Int,
+    val note: String = "",
+    val savedAtMillis: Long = System.currentTimeMillis()
+)
+
 data class DhikrItem(
     val id: String,
     val category: DhikrCategory,
@@ -161,7 +169,8 @@ data class ReaderSettings(
     val lastReadPage: Int = 1,
     val selectedReciter: Reciter = Reciter.ALAFASY,
     val repeatCount: Int = 1,
-    val offlineCompleted: Boolean = false
+    val offlineCompleted: Boolean = false,
+    val tasbeehSoundEnabled: Boolean = true
 )
 
 data class AudioPlaybackState(

@@ -106,3 +106,12 @@ data class KhatmahHistoryEntity(
     val startedAtMillis: Long,
     val completedAtMillis: Long
 )
+
+@Entity(tableName = "tasbeeh_sessions")
+data class TasbeehSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val dhikrKey: String,
+    val count: Int,
+    val note: String,
+    val savedAtMillis: Long
+)

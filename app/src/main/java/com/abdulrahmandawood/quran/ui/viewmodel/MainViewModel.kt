@@ -21,6 +21,7 @@ import com.abdulrahmandawood.quran.domain.model.QuranTheme
 import com.abdulrahmandawood.quran.domain.model.ReaderSettings
 import com.abdulrahmandawood.quran.domain.model.Reciter
 import com.abdulrahmandawood.quran.domain.model.Surah
+import com.abdulrahmandawood.quran.domain.model.TasbeehSession
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +72,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), KhatmahPlan())
 
     val khatmahHistory: StateFlow<List<KhatmahHistoryItem>> = repository.observeKhatmahHistory()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val tasbeehSessions: StateFlow<List<TasbeehSession>> = repository.observeTasbeehSessions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val audioState: StateFlow<AudioPlaybackState> = audioPlayer.state
@@ -256,6 +260,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveTasbeeh(key: String, count: Int) {
         viewModelScope.launch { repository.updateTasbeehCount(key, count) }
+    }
+
+    fun saveTasbeehSession(dhikrKey: String, count: Int, note: String = "") {
+        if (count <= 0) {
+            _toastMessage.value = "ابدأ التسبيح أولاً قبل حفظ الجلسة"
+            return
+        }
+        viewModelScope.launch {
+            repository.saveTasbeehSession(
+                TasbeehSession(
+                    dhikrKey = dhikrKey,
+                    count = count,
+                    note = note.trim(),
+                    savedAtMillis = System.currentTimeMillis()
+                )
+            )
+            _toastMessage.value = "تم حفظ جلسة التسبيح ($count)"
+        }
+    }
+
+    fun deleteTasbeehSession(id: Long) {
+        viewModelScope.launch { repository.deleteTasbeehSession(id) }
+    }
+
+    fun setTasbeehSound(enabled: Boolean) {
+        viewModelScope.launch { settingsDataStore.setTasbeehSound(enabled) }
     }
 
     fun playAyah(ayah: Ayah, rangeEnd: Int = ayah.ayah, repeatOverride: Int? = null) {

@@ -1,6 +1,8 @@
 package com.abdulrahmandawood.quran.ui.screens
 
 import android.app.TimePickerDialog
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -31,25 +33,35 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -82,6 +94,7 @@ import com.abdulrahmandawood.quran.core.util.QuranConstants
 import com.abdulrahmandawood.quran.domain.model.DhikrCategory
 import com.abdulrahmandawood.quran.domain.model.KhatmahHistoryItem
 import com.abdulrahmandawood.quran.domain.model.KhatmahPlan
+import com.abdulrahmandawood.quran.domain.model.TasbeehSession
 import com.abdulrahmandawood.quran.ui.theme.LocalQuranPalette
 import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
@@ -160,16 +173,19 @@ private fun formatTimeAr(hour: Int, minute: Int): String {
         hour > 12 -> hour - 12
         else -> hour
     }
-    val hh = h12.toString().padStart(2, '0')
-    val mm = minute.toString().padStart(2, '0')
     val suffix = if (isPm) "مساءً" else "صباحاً"
-    return "${ArabicNormalizer.toArabicDigits(hh.toInt())}:${if (minute < 10) "٠" else ""}${ArabicNormalizer.toArabicDigits(mm.toInt())} $suffix"
+    return "${ArabicNormalizer.toArabicDigits(h12)}:${if (minute < 10) "٠" else ""}${ArabicNormalizer.toArabicDigits(minute)} $suffix"
 }
 
 @Composable
 fun ToolsScreen(
     khatmahPlan: KhatmahPlan,
     khatmahHistory: List<KhatmahHistoryItem>,
+    tasbeehSoundEnabled: Boolean,
+    tasbeehSessions: List<TasbeehSession>,
+    onToggleTasbeehSound: (Boolean) -> Unit,
+    onSaveTasbeehSession: (dhikrKey: String, count: Int, note: String) -> Unit,
+    onDeleteTasbeehSession: (Long) -> Unit,
     onUpdateKhatmah: (totalDays: Int, currentPage: Int, reminderEnabled: Boolean, reminderHour: Int, reminderMinute: Int) -> Unit,
     onCompleteTodayWird: () -> Unit,
     onDeleteKhatmahHistory: (Long) -> Unit,
@@ -181,6 +197,16 @@ fun ToolsScreen(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+
+    // Crisp lightweight click tone for Tasbeeh counter
+    val toneGenerator = remember {
+        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 42) }.getOrNull()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { toneGenerator?.release() }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -234,7 +260,6 @@ fun ToolsScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // Today's Daily Wird Card
                     item(key = "wird_card") {
                         Surface(
                             shape = RoundedCornerShape(20.dp),
@@ -275,7 +300,6 @@ fun ToolsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(14.dp))
 
-                                // Exact From -> To guidance
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -369,7 +393,6 @@ fun ToolsScreen(
                         }
                     }
 
-                    // Plan Customization & Reminder Time Picker
                     item(key = "plan_settings") {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -431,7 +454,6 @@ fun ToolsScreen(
 
                                 HorizontalDivider(color = palette.divider, modifier = Modifier.padding(vertical = 10.dp))
 
-                                // Daily reminder with custom TimePicker
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -507,7 +529,6 @@ fun ToolsScreen(
                         }
                     }
 
-                    // Completed Khatmah Archive
                     item(key = "history_header") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -578,11 +599,15 @@ fun ToolsScreen(
                 }
             }
 
-            // === ORIGINAL DIGITAL TALLY COUNTER TASBEEH TAB ===
+            // === ORIGINAL DIGITAL TALLY COUNTER TASBEEH TAB (WITH SOUND TOGGLE + SAVED SESSIONS) ===
             1 -> {
                 var phraseIndex by remember { mutableIntStateOf(0) }
                 var finishIndex by remember { mutableIntStateOf(0) }
                 var mainPressed by remember { mutableStateOf(false) }
+                var showSaveDialog by remember { mutableStateOf(false) }
+                var sessionNoteDraft by remember { mutableStateOf("") }
+                var resetAfterSave by remember { mutableStateOf(false) }
+
                 val finish = TASBEEH_FINISHES[finishIndex]
                 val currentPhrase = QuranConstants.TASBEEH_PHRASES[phraseIndex]
                 val count by observeTasbeeh(currentPhrase).collectAsState(initial = 0)
@@ -591,6 +616,7 @@ fun ToolsScreen(
                     animationSpec = spring(stiffness = Spring.StiffnessHigh),
                     label = "tasbeeh_btn_scale"
                 )
+                val dateFormatter = remember { SimpleDateFormat("yyyy/MM/dd · HH:mm", Locale("ar")) }
 
                 Column(
                     modifier = Modifier
@@ -609,41 +635,77 @@ fun ToolsScreen(
                         ),
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
 
-                    // Original finish selector (Emerald / Ivory / Obsidian)
+                    // Color finish selector + Sound / Mute toggle
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TASBEEH_FINISHES.forEachIndexed { idx, f ->
-                            val selected = idx == finishIndex
-                            Box(
-                                modifier = Modifier
-                                    .size(if (selected) 30.dp else 24.dp)
-                                    .clip(CircleShape)
-                                    .background(f.swatch)
-                                    .border(
-                                        width = if (selected) 2.5.dp else 1.dp,
-                                        color = if (selected) palette.gold else palette.divider,
-                                        shape = CircleShape
-                                    )
-                                    .clickable { finishIndex = idx }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TASBEEH_FINISHES.forEachIndexed { idx, f ->
+                                val selected = idx == finishIndex
+                                Box(
+                                    modifier = Modifier
+                                        .size(if (selected) 28.dp else 22.dp)
+                                        .clip(CircleShape)
+                                        .background(f.swatch)
+                                        .border(
+                                            width = if (selected) 2.5.dp else 1.dp,
+                                            color = if (selected) palette.gold else palette.divider,
+                                            shape = CircleShape
+                                        )
+                                        .clickable { finishIndex = idx }
+                                )
+                            }
+                            Text(
+                                text = finish.labelAr,
+                                style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted)
                             )
                         }
-                    }
-                    Text(
-                        text = finish.labelAr,
-                        style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted),
-                        modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
-                    )
 
-                    // Contoured Ergonomic Digital Tally Counter
+                        Surface(
+                            onClick = { onToggleTasbeehSound(!tasbeehSoundEnabled) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (tasbeehSoundEnabled) palette.accent.copy(alpha = 0.12f) else palette.surfaceVariant,
+                            border = BorderStroke(
+                                1.dp,
+                                if (tasbeehSoundEnabled) palette.accent.copy(alpha = 0.5f) else palette.divider
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (tasbeehSoundEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                                    contentDescription = if (tasbeehSoundEnabled) "كتم الصوت" else "تفعيل الصوت",
+                                    tint = if (tasbeehSoundEnabled) palette.accent else palette.textMuted,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (tasbeehSoundEnabled) "بصوت" else "مكتوم",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = if (tasbeehSoundEnabled) palette.accent else palette.textMuted,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Original Contoured Digital Tally Counter
                     Box(
                         modifier = Modifier.size(width = 250.dp, height = 310.dp),
                         contentAlignment = Alignment.TopCenter
                     ) {
-                        // Body + LCD Bezel drawn via original Bezier Canvas
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val w = size.width
                             val h = size.height
@@ -659,27 +721,21 @@ fun ToolsScreen(
                                 close()
                             }
 
-                            // Soft drop shadow
                             drawPath(
                                 path = bodyPath,
                                 color = Color.Black.copy(alpha = 0.2f),
                                 style = Stroke(width = 16f)
                             )
-
-                            // Main contoured shell gradient
                             drawPath(
                                 path = bodyPath,
                                 brush = Brush.verticalGradient(listOf(finish.bodyTop, finish.bodyBottom))
                             )
-
-                            // Specular rim stroke
                             drawPath(
                                 path = bodyPath,
                                 color = finish.bodyEdge.copy(alpha = 0.65f),
                                 style = Stroke(width = 3.5f)
                             )
 
-                            // Subtle geometric diamond ornament above LCD
                             val diamondY = h * 0.08f
                             val dPath = Path().apply {
                                 moveTo(w * 0.50f, diamondY - 5f)
@@ -690,7 +746,6 @@ fun ToolsScreen(
                             }
                             drawPath(dPath, color = finish.bezelInner.copy(alpha = 0.8f))
 
-                            // Dark recessed bezel around LCD
                             drawRoundRect(
                                 color = finish.bezelOuter,
                                 topLeft = Offset(w * 0.15f, h * 0.13f),
@@ -704,8 +759,6 @@ fun ToolsScreen(
                                 cornerRadius = CornerRadius(34f, 34f),
                                 style = Stroke(width = 2.5f)
                             )
-
-                            // LCD Screen panel
                             drawRoundRect(
                                 color = finish.lcdBg,
                                 topLeft = Offset(w * 0.20f, h * 0.18f),
@@ -721,7 +774,7 @@ fun ToolsScreen(
                             )
                         }
 
-                        // Digital LCD Readout Text
+                        // LCD Readout
                         Box(
                             modifier = Modifier
                                 .padding(top = 56.dp)
@@ -739,21 +792,17 @@ fun ToolsScreen(
                             )
                         }
 
-                        // Small tactile Reset Button (upper right side of lower grip)
+                        // Small tactile Reset Button
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .offset(x = 36.dp, y = 145.dp)
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(listOf(finish.bezelInner, finish.bezelOuter))
-                                )
+                                .background(Brush.verticalGradient(listOf(finish.bezelInner, finish.bezelOuter)))
                                 .padding(3.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(listOf(Color(0xFFF3F4F6), Color(0xFF9CA3AF)))
-                                )
+                                .background(Brush.verticalGradient(listOf(Color(0xFFF3F4F6), Color(0xFF9CA3AF))))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onSaveTasbeeh(currentPhrase, 0)
@@ -775,18 +824,14 @@ fun ToolsScreen(
                                 .padding(bottom = 32.dp)
                                 .size(116.dp)
                                 .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(listOf(finish.bezelOuter, finish.bezelInner))
-                                )
+                                .background(Brush.verticalGradient(listOf(finish.bezelOuter, finish.bezelInner)))
                                 .padding(7.dp)
                                 .graphicsLayer {
                                     scaleX = buttonScale
                                     scaleY = buttonScale
                                 }
                                 .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(listOf(finish.buttonTop, finish.buttonBottom))
-                                )
+                                .background(Brush.verticalGradient(listOf(finish.buttonTop, finish.buttonBottom)))
                                 .border(1.5.dp, Color.White.copy(alpha = 0.45f), CircleShape)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -794,6 +839,9 @@ fun ToolsScreen(
                                 ) {
                                     mainPressed = true
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (tasbeehSoundEnabled) {
+                                        runCatching { toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 28) }
+                                    }
                                     onSaveTasbeeh(currentPhrase, count + 1)
                                     mainPressed = false
                                 },
@@ -809,32 +857,213 @@ fun ToolsScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "اضغط على الزر الكبير للتسبيح أو الزر الصغير للتصفير",
-                        style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted),
-                        textAlign = TextAlign.Center
-                    )
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    Spacer(modifier = Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Action Buttons Row: Save Session + Reset + Next Dhikr
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                sessionNoteDraft = ""
+                                resetAfterSave = false
+                                showSaveDialog = true
+                            },
+                            enabled = count > 0,
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.2f)
+                        ) {
+                            Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("حفظ الجلسة", fontSize = 13.sp, maxLines = 1)
+                        }
+
                         OutlinedButton(
                             onClick = { onSaveTasbeeh(currentPhrase, 0) },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(0.9f)
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("تصفير العداد")
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("تصفير", fontSize = 13.sp, maxLines = 1)
                         }
+
                         Button(
                             onClick = { phraseIndex = (phraseIndex + 1) % QuranConstants.TASBEEH_PHRASES.size },
                             colors = ButtonDefaults.buttonColors(containerColor = palette.gold),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Text("الذكر التالي")
+                            Text("التالي", fontSize = 13.sp, maxLines = 1)
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Spacer(modifier = Modifier.height(22.dp))
+
+                    // Saved Tasbeeh Sessions List
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = null, tint = palette.gold)
+                        Text(
+                            text = "جلسات التسبيح المحفوظة (${ArabicNormalizer.toArabicDigits(tasbeehSessions.size)})",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    if (tasbeehSessions.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = palette.surface,
+                            border = BorderStroke(1.dp, palette.divider),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "عند الوصول لرقم كبير يمكنك الضغط على «حفظ الجلسة» للاحتفاظ بالعدد والعودة إليه لاحقاً.",
+                                modifier = Modifier.padding(14.dp),
+                                style = MaterialTheme.typography.bodyMedium.copy(color = palette.textMuted),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            tasbeehSessions.forEach { session ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = palette.surface,
+                                    border = BorderStroke(1.dp, palette.gold.copy(alpha = 0.35f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = session.dhikrKey,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                                        fontFamily = FontFamily.Serif,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = palette.accent
+                                                    )
+                                                )
+                                                Text(
+                                                    text = session.count.toString(),
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = palette.gold,
+                                                    fontSize = 15.sp
+                                                )
+                                            }
+                                            if (session.note.isNotBlank()) {
+                                                Text(
+                                                    text = session.note,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(color = palette.textPrimary)
+                                                )
+                                            }
+                                            Text(
+                                                text = dateFormatter.format(Date(session.savedAtMillis)),
+                                                style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted)
+                                            )
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(onClick = {
+                                                val targetIdx = QuranConstants.TASBEEH_PHRASES.indexOf(session.dhikrKey)
+                                                if (targetIdx != -1) phraseIndex = targetIdx
+                                                onSaveTasbeeh(session.dhikrKey, session.count)
+                                            }) {
+                                                Icon(
+                                                    Icons.Default.Restore,
+                                                    contentDescription = "استعادة الجلسة",
+                                                    tint = palette.accent
+                                                )
+                                            }
+                                            IconButton(onClick = { onDeleteTasbeehSession(session.id) }) {
+                                                Icon(
+                                                    Icons.Default.Delete,
+                                                    contentDescription = "حذف الجلسة",
+                                                    tint = palette.textMuted
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(22.dp))
+                }
+
+                // Save Session Dialog
+                if (showSaveDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showSaveDialog = false },
+                        containerColor = palette.surface,
+                        title = {
+                            Text("حفظ جلسة التسبيح", fontWeight = FontWeight.Bold, color = palette.accent)
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = "$currentPhrase · العدد: $count",
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.gold
+                                    )
+                                )
+                                OutlinedTextField(
+                                    value = sessionNoteDraft,
+                                    onValueChange = { sessionNoteDraft = it },
+                                    label = { Text("عنوان أو ملاحظة (اختياري)") },
+                                    placeholder = { Text("مثال: بعد صلاة الفجر") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { resetAfterSave = !resetAfterSave }
+                                ) {
+                                    Checkbox(
+                                        checked = resetAfterSave,
+                                        onCheckedChange = { resetAfterSave = it }
+                                    )
+                                    Text("تصفير العداد بعد الحفظ للبدء من جديد")
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    onSaveTasbeehSession(currentPhrase, count, sessionNoteDraft)
+                                    if (resetAfterSave) {
+                                        onSaveTasbeeh(currentPhrase, 0)
+                                    }
+                                    showSaveDialog = false
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent)
+                            ) {
+                                Text("حفظ الجلسة")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showSaveDialog = false }) {
+                                Text("إلغاء", color = palette.textMuted)
+                            }
+                        }
+                    )
                 }
             }
 

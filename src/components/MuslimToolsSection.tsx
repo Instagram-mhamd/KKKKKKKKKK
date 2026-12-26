@@ -1,11 +1,29 @@
-import { useState } from 'react';
-import { Bell, CheckCircle2, RotateCcw, Trash2, Trophy } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  Bell,
+  BookmarkPlus,
+  CheckCircle2,
+  History,
+  RotateCcw,
+  Trash2,
+  Trophy,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { ADHKAR_DATA, SURAH_NAMES, TASBEEH_PHRASES, toArabicDigits } from '../data/quranMeta';
 
 interface KhatmahHistoryRecord {
   id: number;
   totalDays: number;
   completedDate: string;
+}
+
+interface TasbeehSessionRecord {
+  id: number;
+  phrase: string;
+  count: number;
+  note: string;
+  savedAt: string;
 }
 
 const FINISHES = [
@@ -153,6 +171,10 @@ export function MuslimToolsSection() {
   const [phraseIdx, setPhraseIdx] = useState(0);
   const [finishIdx, setFinishIdx] = useState(0);
   const [isPressed, setIsPressed] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    const saved = localStorage.getItem('web_tasbeeh_sound');
+    return saved === null ? true : saved === 'true';
+  });
   const [tasbeehMap, setTasbeehMap] = useState<Record<string, number>>(() => {
     try {
       const raw = localStorage.getItem('web_tasbeeh_counts');
@@ -161,6 +183,18 @@ export function MuslimToolsSection() {
       return {};
     }
   });
+  const [sessions, setSessions] = useState<TasbeehSessionRecord[]>(() => {
+    try {
+      const raw = localStorage.getItem('web_tasbeeh_sessions');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [showSaveSession, setShowSaveSession] = useState(false);
+  const [sessionNote, setSessionNote] = useState('');
+  const [resetOnSave, setResetOnSave] = useState(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
 
   // Adhkar state
   const [adhkarCat, setAdhkarCat] = useState<'morning' | 'evening' | 'prayer'>('morning');
@@ -170,8 +204,39 @@ export function MuslimToolsSection() {
   const currentPhrase = TASBEEH_PHRASES[phraseIdx];
   const currentTasbeehCount = tasbeehMap[currentPhrase] || 0;
 
+  const playClickSound = () => {
+    if (!soundEnabled || typeof window === 'undefined') return;
+    try {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtxRef.current) audioCtxRef.current = new Ctx();
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1050, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(420, ctx.currentTime + 0.032);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.036);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.038);
+    } catch {
+      // ignore audio errors
+    }
+  };
+
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    localStorage.setItem('web_tasbeeh_sound', String(next));
+  };
+
   const incrementTasbeeh = () => {
     if (navigator.vibrate) navigator.vibrate(18);
+    playClickSound();
     setIsPressed(true);
     setTimeout(() => setIsPressed(false), 110);
     const next = { ...tasbeehMap, [currentPhrase]: currentTasbeehCount + 1 };
@@ -184,6 +249,40 @@ export function MuslimToolsSection() {
     const next = { ...tasbeehMap, [currentPhrase]: 0 };
     setTasbeehMap(next);
     localStorage.setItem('web_tasbeeh_counts', JSON.stringify(next));
+  };
+
+  const handleSaveSession = () => {
+    if (currentTasbeehCount <= 0) return;
+    const rec: TasbeehSessionRecord = {
+      id: Date.now(),
+      phrase: currentPhrase,
+      count: currentTasbeehCount,
+      note: sessionNote.trim(),
+      savedAt: new Date().toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }),
+    };
+    const nextSessions = [rec, ...sessions];
+    setSessions(nextSessions);
+    localStorage.setItem('web_tasbeeh_sessions', JSON.stringify(nextSessions));
+    if (resetOnSave) {
+      resetTasbeeh();
+    }
+    setSessionNote('');
+    setResetOnSave(false);
+    setShowSaveSession(false);
+  };
+
+  const restoreSession = (s: TasbeehSessionRecord) => {
+    const idx = TASBEEH_PHRASES.indexOf(s.phrase);
+    if (idx !== -1) setPhraseIdx(idx);
+    const next = { ...tasbeehMap, [s.phrase]: s.count };
+    setTasbeehMap(next);
+    localStorage.setItem('web_tasbeeh_counts', JSON.stringify(next));
+  };
+
+  const deleteSession = (id: number) => {
+    const next = sessions.filter((s) => s.id !== id);
+    setSessions(next);
+    localStorage.setItem('web_tasbeeh_sessions', JSON.stringify(next));
   };
 
   const filteredAdhkar = ADHKAR_DATA.filter((item) => item.category === adhkarCat);
@@ -378,24 +477,39 @@ export function MuslimToolsSection() {
             <div className="flex flex-col items-center py-2 text-center">
               <p className="font-quran text-2xl text-[var(--accent)] sm:text-3xl">{currentPhrase}</p>
 
-              {/* Original Color Finish Switcher */}
-              <div className="mt-3 flex items-center gap-3">
-                {FINISHES.map((f, idx) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setFinishIdx(idx)}
-                    aria-label={f.label}
-                    className={`rounded-full transition-transform ${
-                      idx === finishIdx
-                        ? 'h-7 w-7 scale-110 ring-2 ring-[var(--accent-gold)] ring-offset-2 ring-offset-[var(--surface)]'
-                        : 'h-5 w-5 opacity-80 hover:opacity-100'
-                    }`}
-                    style={{ backgroundColor: f.swatch }}
-                  />
-                ))}
+              {/* Color Finish Switcher + Sound / Mute Toggle */}
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-4">
+                <div className="flex items-center gap-2.5">
+                  {FINISHES.map((f, idx) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFinishIdx(idx)}
+                      aria-label={f.label}
+                      className={`rounded-full transition-transform ${
+                        idx === finishIdx
+                          ? 'h-7 w-7 scale-110 ring-2 ring-[var(--accent-gold)] ring-offset-2 ring-offset-[var(--surface)]'
+                          : 'h-5 w-5 opacity-80 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: f.swatch }}
+                    />
+                  ))}
+                  <span className="text-xs text-[var(--ink-muted)]">{finish.label}</span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={toggleSound}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+                    soundEnabled
+                      ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-[var(--hairline)] bg-[var(--surface-subtle)] text-[var(--ink-muted)]'
+                  }`}
+                >
+                  {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                  <span>{soundEnabled ? 'بصوت' : 'مكتوم'}</span>
+                </button>
               </div>
-              <p className="mt-1.5 text-xs text-[var(--ink-muted)]">{finish.label}</p>
 
               {/* Ergonomic Contoured Digital Tally Counter */}
               <div className="relative mt-5 h-[310px] w-[240px] select-none">
@@ -519,20 +633,135 @@ export function MuslimToolsSection() {
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
+                  onClick={() => setShowSaveSession(true)}
+                  disabled={currentTasbeehCount <= 0}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--accent-hover)] disabled:opacity-40"
+                >
+                  <BookmarkPlus className="h-3.5 w-3.5" />
+                  <span>حفظ الجلسة</span>
+                </button>
+                <button
+                  type="button"
                   onClick={resetTasbeeh}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--hairline)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>تصفير العداد</span>
+                  <span>تصفير</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPhraseIdx((i) => (i + 1) % TASBEEH_PHRASES.length)}
-                  className="rounded-lg bg-[var(--accent)] px-5 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-hover)]"
+                  className="rounded-lg bg-[var(--accent-gold)] px-4 py-2 text-xs font-bold text-white hover:opacity-90"
                 >
                   الذكر التالي
                 </button>
               </div>
+
+              {/* Saved Tasbeeh Sessions */}
+              <div className="mt-8 w-full max-w-2xl border-t border-[var(--hairline)] pt-5 text-right">
+                <div className="flex items-center gap-2">
+                  <History className="h-4 w-4 text-[var(--accent-gold)]" />
+                  <h3 className="text-sm font-bold text-[var(--ink)]">
+                    جلسات التسبيح المحفوظة ({toArabicDigits(sessions.length)})
+                  </h3>
+                </div>
+                {sessions.length === 0 ? (
+                  <p className="mt-2 text-xs text-[var(--ink-muted)]">
+                    عند الوصول لرقم كبير يمكنك الضغط على «حفظ الجلسة» للاحتفاظ بالعدد والعودة إليه لاحقاً.
+                  </p>
+                ) : (
+                  <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                    {sessions.map((s) => (
+                      <div
+                        key={s.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--accent-gold)]/35 bg-[var(--surface-subtle)] px-4 py-3"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-quran text-base font-bold text-[var(--accent)]">{s.phrase}</span>
+                            <span className="font-mono text-sm font-bold text-[var(--accent-gold)]">{s.count}</span>
+                          </div>
+                          {s.note && <p className="text-xs text-[var(--ink)]">{s.note}</p>}
+                          <p className="text-[11px] text-[var(--ink-muted)]">{s.savedAt}</p>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => restoreSession(s)}
+                            title="استعادة العدد"
+                            className="rounded-lg p-1.5 text-[var(--accent)] hover:bg-[var(--surface)]"
+                          >
+                            <RotateCcw className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteSession(s.id)}
+                            title="حذف الجلسة"
+                            className="rounded-lg p-1.5 text-[var(--ink-muted)] hover:bg-[var(--surface)]"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Save Session Modal */}
+              {showSaveSession && (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+                  onClick={() => setShowSaveSession(false)}
+                >
+                  <div
+                    className="w-full max-w-md rounded-2xl border border-[var(--accent-gold)]/55 bg-[var(--surface)] p-6 text-right shadow-2xl"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <h3 className="text-lg font-bold text-[var(--accent)]">حفظ جلسة التسبيح</h3>
+                    <p className="mt-1 text-sm font-bold text-[var(--accent-gold)]">
+                      {currentPhrase} · العدد: {currentTasbeehCount}
+                    </p>
+                    <div className="mt-4">
+                      <label className="text-xs font-semibold text-[var(--ink-muted)]">
+                        عنوان أو ملاحظة (اختياري)
+                      </label>
+                      <input
+                        type="text"
+                        value={sessionNote}
+                        onChange={(e) => setSessionNote(e.target.value)}
+                        placeholder="مثال: بعد صلاة الفجر"
+                        className="mt-1 w-full rounded-lg border border-[var(--hairline)] bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--ink)]"
+                      />
+                    </div>
+                    <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-[var(--ink)]">
+                      <input
+                        type="checkbox"
+                        checked={resetOnSave}
+                        onChange={(e) => setResetOnSave(e.target.checked)}
+                        className="accent-[var(--accent)]"
+                      />
+                      <span>تصفير العداد بعد الحفظ للبدء من جديد</span>
+                    </label>
+                    <div className="mt-5 flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowSaveSession(false)}
+                        className="rounded-lg px-4 py-2 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+                      >
+                        إلغاء
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveSession}
+                        className="rounded-lg bg-[var(--accent)] px-5 py-2 text-xs font-bold text-white hover:bg-[var(--accent-hover)]"
+                      >
+                        حفظ الجلسة
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

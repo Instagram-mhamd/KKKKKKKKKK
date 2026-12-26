@@ -14,6 +14,7 @@ import com.abdulrahmandawood.quran.data.local.entity.NoteEntity
 import com.abdulrahmandawood.quran.data.local.entity.QuranPageEntity
 import com.abdulrahmandawood.quran.data.local.entity.SurahEntity
 import com.abdulrahmandawood.quran.data.local.entity.TasbeehEntity
+import com.abdulrahmandawood.quran.data.local.entity.TasbeehSessionEntity
 import com.abdulrahmandawood.quran.data.remote.QuranApiService
 import com.abdulrahmandawood.quran.domain.model.Ayah
 import com.abdulrahmandawood.quran.domain.model.AyahNote
@@ -26,6 +27,7 @@ import com.abdulrahmandawood.quran.domain.model.KhatmahPlan
 import com.abdulrahmandawood.quran.domain.model.QuranPage
 import com.abdulrahmandawood.quran.domain.model.Reciter
 import com.abdulrahmandawood.quran.domain.model.Surah
+import com.abdulrahmandawood.quran.domain.model.TasbeehSession
 import com.abdulrahmandawood.quran.domain.repository.QuranRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -339,6 +341,36 @@ class QuranRepositoryImpl(
     override suspend fun updateTasbeehCount(dhikrKey: String, count: Int) =
         withContext(Dispatchers.IO) {
             dao.upsertTasbeehCount(TasbeehEntity(dhikrKey, count.coerceAtLeast(0), System.currentTimeMillis()))
+        }
+
+    override fun observeTasbeehSessions(): Flow<List<TasbeehSession>> =
+        dao.observeTasbeehSessions().map { list ->
+            list.map {
+                TasbeehSession(
+                    id = it.id,
+                    dhikrKey = it.dhikrKey,
+                    count = it.count,
+                    note = it.note,
+                    savedAtMillis = it.savedAtMillis
+                )
+            }
+        }
+
+    override suspend fun saveTasbeehSession(session: TasbeehSession) =
+        withContext(Dispatchers.IO) {
+            dao.insertTasbeehSession(
+                TasbeehSessionEntity(
+                    dhikrKey = session.dhikrKey,
+                    count = session.count.coerceAtLeast(0),
+                    note = session.note.trim(),
+                    savedAtMillis = session.savedAtMillis
+                )
+            )
+        }
+
+    override suspend fun deleteTasbeehSession(id: Long) =
+        withContext(Dispatchers.IO) {
+            dao.deleteTasbeehSession(id)
         }
 
     private fun audioFile(reciter: Reciter, surahNumber: Int, ayahNumber: Int): File {

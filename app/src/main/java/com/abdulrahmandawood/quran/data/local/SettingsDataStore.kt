@@ -30,6 +30,7 @@ class SettingsDataStore(private val context: Context) {
         val RECITER = stringPreferencesKey("reciter")
         val REPEAT_COUNT = intPreferencesKey("repeat_count")
         val OFFLINE_COMPLETED = booleanPreferencesKey("offline_completed")
+        val TASBEEH_SOUND = booleanPreferencesKey("tasbeeh_sound")
     }
 
     val settingsFlow: Flow<ReaderSettings> = context.dataStore.data.map { prefs ->
@@ -44,7 +45,8 @@ class SettingsDataStore(private val context: Context) {
             lastReadPage = (prefs[Keys.LAST_READ_PAGE] ?: 1).coerceIn(1, 604),
             selectedReciter = Reciter.fromId(prefs[Keys.RECITER] ?: Reciter.ALAFASY.id),
             repeatCount = (prefs[Keys.REPEAT_COUNT] ?: 1).coerceIn(1, 10),
-            offlineCompleted = prefs[Keys.OFFLINE_COMPLETED] ?: false
+            offlineCompleted = prefs[Keys.OFFLINE_COMPLETED] ?: false,
+            tasbeehSoundEnabled = prefs[Keys.TASBEEH_SOUND] ?: true
         )
     }
 
@@ -82,5 +84,9 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun setOfflineCompleted(completed: Boolean) {
         context.dataStore.edit { it[Keys.OFFLINE_COMPLETED] = completed }
+    }
+
+    suspend fun setTasbeehSound(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.TASBEEH_SOUND] = enabled }
     }
 }

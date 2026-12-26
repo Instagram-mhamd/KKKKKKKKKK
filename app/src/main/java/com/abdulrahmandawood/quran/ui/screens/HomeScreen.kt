@@ -2,7 +2,6 @@ package com.abdulrahmandawood.quran.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,12 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -42,8 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -93,7 +95,7 @@ fun HomeScreen(
     val palette = LocalQuranPalette.current
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    // Precompute formatted strings once so scrolling 114 Surahs is silky smooth
+    // Precompute formatted strings once — zero string allocations during scroll
     val surahRows = remember(surahs) {
         surahs.map { s ->
             SurahRowUi(
@@ -120,6 +122,66 @@ fun HomeScreen(
         }
     }
 
+    // Cache TextStyles once per theme change — eliminates Style allocations on every row bind
+    val surahTitleStyle = remember(palette.textPrimary) {
+        TextStyle(
+            fontFamily = FontFamily.Serif,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = palette.textPrimary
+        )
+    }
+    val juzTitleStyle = remember(palette.textPrimary) {
+        TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = palette.textPrimary
+        )
+    }
+    val metaStyle = remember(palette.textMuted) {
+        TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 12.sp,
+            color = palette.textMuted
+        )
+    }
+    val surahNumStyle = remember(palette.accent) {
+        TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = palette.accent
+        )
+    }
+    val juzNumStyle = remember(palette.gold) {
+        TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = palette.gold
+        )
+    }
+    val pageStyle = remember(palette.gold) {
+        TextStyle(
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = palette.gold
+        )
+    }
+    val chevronStyle = remember(palette.textMuted) {
+        TextStyle(
+            fontSize = 20.sp,
+            color = palette.textMuted.copy(alpha = 0.55f)
+        )
+    }
+
+    val badgeFillSurah = palette.surfaceVariant
+    val badgeFillJuz = palette.goldSoft
+    val badgeStroke = palette.gold.copy(alpha = 0.38f)
+    val dividerColor = palette.divider
+
     val resumePage = khatmahBookmark?.page ?: lastReadPage
     val resumeLabel = remember(khatmahBookmark, resumePage) {
         if (khatmahBookmark != null) {
@@ -129,7 +191,6 @@ fun HomeScreen(
         }
     }
 
-    val rowShape = remember { RoundedCornerShape(10.dp) }
     val heroShape = remember { RoundedCornerShape(20.dp) }
     val heroBrush = remember(palette.accent, palette.accentDeep) {
         Brush.linearGradient(listOf(palette.accent, palette.accentDeep))
@@ -141,14 +202,20 @@ fun HomeScreen(
             .background(palette.background),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // Luxury emerald hero resume card
+        // Hero resume card
         item(key = "hero", contentType = "hero") {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(heroShape)
                     .background(heroBrush)
-                    .border(1.dp, palette.gold.copy(alpha = 0.5f), heroShape)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = palette.gold.copy(alpha = 0.5f),
+                            cornerRadius = CornerRadius(20.dp.toPx()),
+                            style = Stroke(width = 1.dp.toPx())
+                        )
+                    }
                     .clickable { onOpenPage(resumePage) }
                     .padding(horizontal = 20.dp, vertical = 22.dp)
             ) {
@@ -187,9 +254,17 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .size(50.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .border(1.dp, Color(0xFFE9C96E).copy(alpha = 0.45f), RoundedCornerShape(14.dp)),
+                            .drawBehind {
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    cornerRadius = CornerRadius(14.dp.toPx())
+                                )
+                                drawRoundRect(
+                                    color = Color(0xFFE9C96E).copy(alpha = 0.45f),
+                                    cornerRadius = CornerRadius(14.dp.toPx()),
+                                    style = Stroke(width = 1.dp.toPx())
+                                )
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -230,7 +305,7 @@ fun HomeScreen(
                                 } else {
                                     "تم حفظ ${ArabicNormalizer.toArabicDigits(cachedPageCount)} من ٦٠٤ صفحة على جهازك"
                                 },
-                                style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted)
+                                style = metaStyle
                             )
                         }
                         if (isFullyCached) {
@@ -276,7 +351,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(14.dp))
         }
 
-        // Clean segmented tab switcher
+        // Segmented tab switcher
         item(key = "tabs", contentType = "tabs") {
             Row(
                 modifier = Modifier
@@ -286,11 +361,10 @@ fun HomeScreen(
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                val tabModifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
                 Box(
-                    modifier = tabModifier
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(if (selectedTab == 0) palette.surface else Color.Transparent)
                         .clickable { selectedTab = 0 }
                         .padding(vertical = 10.dp),
@@ -298,14 +372,17 @@ fun HomeScreen(
                 ) {
                     Text(
                         text = "السور (١١٤)",
-                        style = MaterialTheme.typography.bodyMedium.copy(
+                        style = TextStyle(
+                            fontSize = 14.sp,
                             fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium,
                             color = if (selectedTab == 0) palette.accent else palette.textMuted
                         )
                     )
                 }
                 Box(
-                    modifier = tabModifier
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(if (selectedTab == 1) palette.surface else Color.Transparent)
                         .clickable { selectedTab = 1 }
                         .padding(vertical = 10.dp),
@@ -313,17 +390,18 @@ fun HomeScreen(
                 ) {
                     Text(
                         text = "الأجزاء (٣٠)",
-                        style = MaterialTheme.typography.bodyMedium.copy(
+                        style = TextStyle(
+                            fontSize = 14.sp,
                             fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium,
                             color = if (selectedTab == 1) palette.accent else palette.textMuted
                         )
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Flat, lightweight rows for ultra-smooth 60/120Hz scrolling (no nested Surfaces)
+        // Ultra-lightweight fixed-height rows drawn via drawBehind (no clip layers, no separate divider nodes)
         if (selectedTab == 0) {
             items(
                 items = surahRows,
@@ -333,60 +411,48 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(68.dp)
+                        .drawBehind {
+                            drawLine(
+                                color = dividerColor,
+                                start = Offset(0f, size.height),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = 1f
+                            )
+                        }
                         .clickable { onOpenPage(row.startPage) }
-                        .padding(horizontal = 6.dp, vertical = 12.dp),
+                        .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(rowShape)
-                            .background(palette.surfaceVariant)
-                            .border(1.dp, palette.gold.copy(alpha = 0.35f), rowShape),
+                            .drawBehind {
+                                val r = 10.dp.toPx()
+                                drawRoundRect(color = badgeFillSurah, cornerRadius = CornerRadius(r, r))
+                                drawRoundRect(
+                                    color = badgeStroke,
+                                    cornerRadius = CornerRadius(r, r),
+                                    style = Stroke(width = 1.dp.toPx())
+                                )
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = row.numberAr,
                             textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = palette.accent,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
+                            style = surahNumStyle
                         )
                     }
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = row.title,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = FontFamily.Serif,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary
-                            )
-                        )
-                        Text(
-                            text = row.meta,
-                            style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted)
-                        )
+                        Text(text = row.title, maxLines = 1, style = surahTitleStyle)
+                        Text(text = row.meta, maxLines = 1, style = metaStyle)
                     }
-                    Text(
-                        text = row.pageLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = palette.gold,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = Icons.Default.ChevronLeft,
-                        contentDescription = null,
-                        tint = palette.textMuted.copy(alpha = 0.6f),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Text(text = row.pageLabel, maxLines = 1, style = pageStyle)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "‹", style = chevronStyle)
                 }
-                HorizontalDivider(color = palette.divider)
             }
         } else {
             items(
@@ -397,50 +463,46 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(68.dp)
+                        .drawBehind {
+                            drawLine(
+                                color = dividerColor,
+                                start = Offset(0f, size.height),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = 1f
+                            )
+                        }
                         .clickable { onOpenPage(row.startPage) }
-                        .padding(horizontal = 6.dp, vertical = 13.dp),
+                        .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(rowShape)
-                            .background(palette.goldSoft)
-                            .border(1.dp, palette.gold.copy(alpha = 0.4f), rowShape),
+                            .drawBehind {
+                                val r = 10.dp.toPx()
+                                drawRoundRect(color = badgeFillJuz, cornerRadius = CornerRadius(r, r))
+                                drawRoundRect(
+                                    color = badgeStroke,
+                                    cornerRadius = CornerRadius(r, r),
+                                    style = Stroke(width = 1.dp.toPx())
+                                )
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = row.numberAr,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                color = palette.gold,
-                                fontWeight = FontWeight.Bold
-                            )
+                            textAlign = TextAlign.Center,
+                            style = juzNumStyle
                         )
                     }
                     Spacer(modifier = Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = row.title,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary
-                            )
-                        )
-                        Text(
-                            text = row.meta,
-                            style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted)
-                        )
+                        Text(text = row.title, maxLines = 1, style = juzTitleStyle)
+                        Text(text = row.meta, maxLines = 1, style = metaStyle)
                     }
-                    Text(
-                        text = row.pageLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = palette.gold,
-                            fontWeight = FontWeight.Bold
-                        )
-                    )
+                    Text(text = row.pageLabel, maxLines = 1, style = pageStyle)
                 }
-                HorizontalDivider(color = palette.divider)
             }
         }
 
@@ -448,7 +510,7 @@ fun HomeScreen(
         item(key = "sadaqah", contentType = "sadaqah") {
             Spacer(modifier = Modifier.height(18.dp))
             SadaqahJariyahButton(onClick = onOpenSadaqahDialog)
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(18.dp))
         }
     }
 }

@@ -110,4 +110,13 @@ interface QuranDao {
 
     @Query("DELETE FROM khatmah_history WHERE id = :id")
     suspend fun deleteKhatmahHistory(id: Long)
+
+    @Query("SELECT * FROM tasbeeh_sessions ORDER BY savedAtMillis DESC")
+    fun observeTasbeehSessions(): Flow<List<com.abdulrahmandawood.quran.data.local.entity.TasbeehSessionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTasbeehSession(entity: com.abdulrahmandawood.quran.data.local.entity.TasbeehSessionEntity)
+
+    @Query("DELETE FROM tasbeeh_sessions WHERE id = :id")
+    suspend fun deleteTasbeehSession(id: Long)
 }
