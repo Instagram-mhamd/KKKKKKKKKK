@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build Debug APK
+    name: Build & Sign Android APK
     runs-on: ubuntu-latest
 
     steps:
@@ -53,19 +53,53 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Prepare release signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/release-keystore.jks"
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+            keytool -list -keystore "$KEYSTORE_PATH" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null
+            echo "RELEASE_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "BUILD_MODE=release" >> "$GITHUB_ENV"
+            echo "ARTIFACT_NAME=AlQuranAlKareem-release-apk" >> "$GITHUB_ENV"
+            echo "Release keystore verified successfully."
+          else
+            echo "::warning::Release signing secrets are not fully configured. Add KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD in Settings -> Secrets and variables -> Actions for automatic signed Release APKs. Falling back to debug build."
+            echo "BUILD_MODE=debug" >> "$GITHUB_ENV"
+            echo "ARTIFACT_NAME=AlQuranAlKareem-debug-apk" >> "$GITHUB_ENV"
+          fi
 
-      - name: Prepare public downloads directory
+      - name: Build Android APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           mkdir -p public/downloads
-          cp app/build/outputs/apk/debug/app-debug.apk public/downloads/AlQuranAlKareem.apk
+          if [ "$BUILD_MODE" = "release" ]; then
+            ./gradlew assembleRelease --no-daemon --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk public/downloads/AlQuranAlKareem.apk
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+            "$APKSIGNER" verify --print-certs public/downloads/AlQuranAlKareem.apk
+          else
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk public/downloads/AlQuranAlKareem.apk
+          fi
           ls -lh public/downloads/AlQuranAlKareem.apk
+
+      - name: Remove temporary signing keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release-keystore.jks"
 
       - name: Upload APK as GitHub Actions Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AlQuranAlKareem-debug-apk
+          name: ${{ env.ARTIFACT_NAME }}
           path: public/downloads/AlQuranAlKareem.apk
 
       - name: Configure GitHub Pages

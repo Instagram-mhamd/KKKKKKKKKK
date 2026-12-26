@@ -1,16 +1,36 @@
 # Room & Kotlin Coroutines
 -keep class androidx.room.** { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep class **_Impl { *; }
 -dontwarn androidx.room.paging.**
--keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-dontwarn kotlinx.coroutines.**
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod, SourceFile, LineNumberTable
+
+# WorkManager (daily Khatmah reminder notifications)
+-keep class androidx.work.** { *; }
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+-keep class com.abdulrahmandawood.quran.core.util.KhatmahReminderWorker { *; }
+
+# DataStore
+-keep class androidx.datastore.** { *; }
+-dontwarn androidx.datastore.**
 
 # OkHttp
 -dontwarn okhttp3.**
 -dontwarn okio.**
 -keepnames class okhttp3.internal.publicsuffix.PublicSuffixDatabase
 
-# Media3
+# Media3 / ExoPlayer
 -keep class androidx.media3.** { *; }
+-dontwarn androidx.media3.**
 
-# Keep domain models
+# App entry points, models, entities & remote layer
+-keep class com.abdulrahmandawood.quran.QuranApplication { *; }
+-keep class com.abdulrahmandawood.quran.MainActivity { *; }
 -keep class com.abdulrahmandawood.quran.domain.model.** { *; }
 -keep class com.abdulrahmandawood.quran.data.local.entity.** { *; }
+-keep class com.abdulrahmandawood.quran.data.remote.** { *; }
+-keep class com.abdulrahmandawood.quran.core.util.QuranConstants { *; }
+
