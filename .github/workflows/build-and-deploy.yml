@@ -91,9 +91,12 @@ jobs:
           fi
           set -e
           if [ "$BUILD_EXIT" -ne 0 ]; then
-            grep -E '^e: |FAILURE:|^\* What went wrong:|Caused by:|Execution failed for task' "$RUNNER_TEMP/gradle.log" | head -n 20 | while IFS= read -r line; do
+            grep -E '^e: |FAILURE:|^\* What went wrong:|Caused by:|Execution failed for task|Error: |lint-results' "$RUNNER_TEMP/gradle.log" | head -n 30 | while IFS= read -r line; do
               echo "::error::$line"
             done
+            if [ -f app/build/reports/lint-results-release-fatal.txt ]; then
+              cat app/build/reports/lint-results-release-fatal.txt
+            fi
             exit "$BUILD_EXIT"
           fi
           if [ "$BUILD_MODE" = "release" ]; then
