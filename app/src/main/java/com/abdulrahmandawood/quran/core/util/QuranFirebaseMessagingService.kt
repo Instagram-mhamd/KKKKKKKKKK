@@ -40,42 +40,51 @@ class QuranFirebaseMessagingService : FirebaseMessagingService() {
         showNotification(applicationContext, title, body)
     }
 
-    private fun showNotification(context: Context, title: String, body: String) {
-        if (!hasNotificationPermission(context)) return
-
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        ensureChannel(context, manager)
-
-        val openIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val requestCode = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            requestCode,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_quran)
-            .setColor(ContextCompat.getColor(context, R.color.emerald_primary))
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .build()
-
-        runCatching {
-            manager.notify(requestCode, notification)
-        }
-    }
-
     companion object {
         const val CHANNEL_ID = "general_announcements"
         const val TOPIC_ALL_USERS = "all_users"
+
+        fun showNotification(context: Context, title: String, body: String): Boolean {
+            if (!hasNotificationPermission(context)) return false
+
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            ensureChannel(context, manager)
+
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val requestCode = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                requestCode,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification_quran)
+                .setColor(ContextCompat.getColor(context, R.color.emerald_primary))
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(pendingIntent)
+                .setAutoCancel(true)
+                .build()
+
+            return runCatching {
+                manager.notify(requestCode, notification)
+                true
+            }.getOrDefault(false)
+        }
+
+        fun sendLocalTestNotification(context: Context): Boolean {
+            return showNotification(
+                context,
+                "اختبار الإشعارات — القرآن الكريم",
+                "ممتاز! إشعارات التطبيق تعمل بنجاح على جهازك."
+            )
+        }
 
         fun ensureChannel(context: Context, manager: NotificationManager? = null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -90,6 +99,15 @@ class QuranFirebaseMessagingService : FirebaseMessagingService() {
                 }
                 nm.createNotificationChannel(channel)
             }
+        }
+
+        fun isFirebaseInitialized(context: Context): Boolean {
+            return runCatching {
+                if (FirebaseApp.getApps(context).isEmpty()) {
+                    FirebaseApp.initializeApp(context)
+                }
+                FirebaseApp.getApps(context).isNotEmpty()
+            }.getOrDefault(false)
         }
 
         fun hasNotificationPermission(context: Context): Boolean {
@@ -132,16 +150,49 @@ class QuranFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
-        fun setGeneralTopicSubscription(context: Context, enabled: Boolean) {
+        fun fetchFcmToken(context: Context, onResult: (String?) -> Unit) {
+            if (!isFirebaseInitialized(context)) {
+                onResult(null)
+                return
+            }
             runCatching {
-                if (FirebaseApp.getApps(context).isNotEmpty()) {
-                    val messaging = FirebaseMessaging.getInstance()
-                    if (enabled) {
-                        messaging.subscribeToTopic(TOPIC_ALL_USERS)
+                FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        onResult(task.result)
                     } else {
-                        messaging.unsubscribeFromTopic(TOPIC_ALL_USERS)
+                        onResult(null)
                     }
                 }
+            }.onFailure {
+                onResult(null)
+            }
+        }
+
+        fun setGeneralTopicSubscription(
+            context: Context,
+            enabled: Boolean,
+            onResult: ((Boolean, String?) -> Unit)? = null
+        ) {
+            if (!isFirebaseInitialized(context)) {
+                onResult?.invoke(false, "Firebase غير مفعّل في هذه النسخة")
+                return
+            }
+            runCatching {
+                val messaging = FirebaseMessaging.getInstance()
+                val task = if (enabled) {
+                    messaging.subscribeToTopic(TOPIC_ALL_USERS)
+                } else {
+                    messaging.unsubscribeFromTopic(TOPIC_ALL_USERS)
+                }
+                task.addOnCompleteListener { result ->
+                    if (result.isSuccessful) {
+                        onResult?.invoke(true, null)
+                    } else {
+                        onResult?.invoke(false, result.exception?.localizedMessage ?: "تعذر الاتصال بخدمة Firebase")
+                    }
+                }
+            }.onFailure { err ->
+                onResult?.invoke(false, err.localizedMessage ?: "تعذر الاتصال بخدمة Firebase")
             }
         }
 

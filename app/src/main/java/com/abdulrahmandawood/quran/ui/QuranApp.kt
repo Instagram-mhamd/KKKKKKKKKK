@@ -60,7 +60,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -135,8 +137,37 @@ fun QuranApp(viewModel: MainViewModel) {
     var readerPage by remember { mutableIntStateOf(settings.lastReadPage) }
     var showSadaqahDialog by remember { mutableStateOf(false) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    var fcmStatusText by remember { mutableStateOf("جاري التحقق من اتصال Firebase...") }
+    var fcmToken by remember { mutableStateOf<String?>(null) }
+    var firebaseReady by remember { mutableStateOf(QuranFirebaseMessagingService.isFirebaseInitialized(context)) }
     var systemNotificationsAllowed by remember {
         mutableStateOf(QuranFirebaseMessagingService.hasNotificationPermission(context))
+    }
+
+    LaunchedEffect(showNotificationsDialog, settings.pushNotificationsEnabled) {
+        if (showNotificationsDialog) {
+            firebaseReady = QuranFirebaseMessagingService.isFirebaseInitialized(context)
+            systemNotificationsAllowed = QuranFirebaseMessagingService.hasNotificationPermission(context)
+            if (!firebaseReady) {
+                fcmStatusText = "غير متصل بـ Firebase — تأكد من تحديث التطبيق"
+                fcmToken = null
+            } else {
+                fcmStatusText = if (settings.pushNotificationsEnabled) "جاري التحقق من قناة all_users..." else "تم إيقاف الإشعارات العامة"
+                QuranFirebaseMessagingService.fetchFcmToken(context) { token ->
+                    fcmToken = token
+                }
+                if (settings.pushNotificationsEnabled) {
+                    QuranFirebaseMessagingService.setGeneralTopicSubscription(context, true) { ok, err ->
+                        fcmStatusText = if (ok) {
+                            "متصل ومشترك في قناة all_users ✓"
+                        } else {
+                            "تعذر الاشتراك: ${err ?: "خطأ غير معروف"}"
+                        }
+                    }
+                }
+            }
+        }
     }
     var permanentlyDeniedNotification by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -574,6 +605,12 @@ fun QuranApp(viewModel: MainViewModel) {
                             color = if (systemNotificationsAllowed) palette.accent else palette.gold
                         )
                     )
+                    Text(
+                        text = fcmStatusText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = if (firebaseReady && fcmStatusText.contains("✓")) palette.accent else palette.textMuted
+                        )
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -599,6 +636,32 @@ fun QuranApp(viewModel: MainViewModel) {
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text("تفعيل إذن الإشعارات الآن")
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                val sent = QuranFirebaseMessagingService.sendLocalTestNotification(context)
+                                Toast.makeText(
+                                    context,
+                                    if (sent) "تم إرسال إشعار تجريبي محلي" else "تعذر الإظهار — تحقق من إذن الإشعارات",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("تجربة إشعار محلي الآن")
+                        }
+                    }
+                    if (fcmToken != null) {
+                        OutlinedButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(fcmToken.orEmpty()))
+                                Toast.makeText(context, "تم نسخ رمز الجهاز للاختبار في Firebase", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("نسخ رمز الجهاز (FCM Token)")
                         }
                     }
                     OutlinedButton(
