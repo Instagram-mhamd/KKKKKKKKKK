@@ -99,6 +99,7 @@ fun QuranApp(viewModel: MainViewModel) {
     val prayerLoading by viewModel.prayerLoading.collectAsStateWithLifecycle()
     val prayerError by viewModel.prayerError.collectAsStateWithLifecycle()
     val previewingAdhanId by viewModel.previewingAdhanId.collectAsStateWithLifecycle()
+    val adhanDownloadStates by viewModel.adhanDownloadStates.collectAsStateWithLifecycle()
     val loadedPages by viewModel.loadedPages.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
@@ -354,12 +355,15 @@ fun QuranApp(viewModel: MainViewModel) {
                         isLoading = prayerLoading,
                         errorText = prayerError,
                         previewingAdhanId = previewingAdhanId,
+                        adhanDownloadStates = adhanDownloadStates,
                         initialSubTab = prayerInitialSubTab,
                         onRefresh = { viewModel.refreshPrayerTimings() },
                         onSelectCity = { viewModel.selectCityPreset(it) },
                         onUpdateGps = { lat, lon -> viewModel.updateGpsCoordinates(lat, lon) },
                         onUpdateAdhanPrefs = { en, pre, voice -> viewModel.updateAdhanPreferences(en, pre, voice) },
                         onPreviewAdhan = { viewModel.previewAdhan(it) },
+                        onDownloadAdhan = { viewModel.downloadAdhanVoice(it) },
+                        onDeleteAdhan = { viewModel.deleteCachedAdhanVoice(it) },
                         onUpdateOccasionAlerts = { w, m, d, r -> viewModel.updateOccasionAlerts(w, m, d, r) }
                     )
 

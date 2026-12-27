@@ -7,6 +7,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.abdulrahmandawood.quran.QuranApplication
 import com.abdulrahmandawood.quran.core.util.AdhanAlarmReceiver
+import com.abdulrahmandawood.quran.core.util.AudioCacheManager
+import com.abdulrahmandawood.quran.core.util.CachedAudioProgress
 import com.abdulrahmandawood.quran.core.util.IslamicCalendarHelper
 import com.abdulrahmandawood.quran.core.util.KhatmahReminderWorker
 import com.abdulrahmandawood.quran.core.util.QuranConstants
@@ -120,6 +122,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _previewingAdhanId = MutableStateFlow<String?>(null)
     val previewingAdhanId: StateFlow<String?> = _previewingAdhanId.asStateFlow()
 
+    private val _adhanDownloadStates = MutableStateFlow<Map<String, CachedAudioProgress>>(emptyMap())
+    val adhanDownloadStates: StateFlow<Map<String, CachedAudioProgress>> = _adhanDownloadStates.asStateFlow()
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -139,7 +144,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var adhanPreviewPlayer: MediaPlayer? = null
     private var lastAutoTrackedPage: Int = -1
 
-    init {
+        init {
+        refreshAdhanCacheStates()
         viewModelScope.launch {
             repository.ensureIndexSeeded()
         }
@@ -147,6 +153,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             delay(350)
             refreshPrayerTimings()
         }
+    }
+
+    private fun refreshAdhanCacheStates() {
+        val ctx = getApplication<Application>()
+        val map = AdhanVoice.entries.associate { voice ->
+            val cached = AudioCacheManager.getCachedFile(ctx, voice.url)
+            voice.id to if (cached != null) {
+                CachedAudioProgress(
+                    loadedBytes = cached.length(),
+                    totalBytes = cached.length(),
+                    isDownloading = false,
+                    isCached = true
+                )
+            } else {
+                CachedAudioProgress()
+            }
+        }
+        _adhanDownloadStates.value = map
     }
 
     fun loadPage(pageNumber: Int, forceRefresh: Boolean = false) {
@@ -438,13 +462,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun downloadAdhanVoice(voice: AdhanVoice) {
+        if (_adhanDownloadStates.value[voice.id]?.isDownloading == true) return
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val result = AudioCacheManager.downloadWithProgress(ctx, voice.url) { progress ->
+                _adhanDownloadStates.update { it + (voice.id to progress) }
+            }
+            if (result.isSuccess) {
+                _toastMessage.value = "تم حفظ أذان ${voice.titleAr} محلياً للاستماع بدون إنترنت"
+            } else {
+                _toastMessage.value = "تعذر تحميل صوت الأذان — تحقق من الاتصال"
+            }
+        }
+    }
+
+    fun deleteCachedAdhanVoice(voice: AdhanVoice) {
+        if (_previewingAdhanId.value == voice.id) stopAdhanPreview()
+        AudioCacheManager.deleteCached(getApplication(), voice.url)
+        _adhanDownloadStates.update { it + (voice.id to CachedAudioProgress()) }
+        _toastMessage.value = "تم حذف الملف المحفوظ للأذان"
+    }
+
     fun previewAdhan(voice: AdhanVoice) {
         if (_previewingAdhanId.value == voice.id) {
             stopAdhanPreview()
             return
         }
         stopAdhanPreview()
-        _previewingAdhanId.value = voice.id
+        val ctx = getApplication<Application>()
+        val existing = AudioCacheManager.getCachedFile(ctx, voice.url)
+        if (existing != null) {
+            playAdhanSource(voice.id, existing.absolutePath)
+            return
+        }
+
+        // Download locally first with visible progress bar so subsequent plays are instant & offline
+        viewModelScope.launch {
+            _previewingAdhanId.value = voice.id
+            val result = AudioCacheManager.downloadWithProgress(ctx, voice.url) { progress ->
+                _adhanDownloadStates.update { it + (voice.id to progress) }
+            }
+            val source = result.getOrNull()?.absolutePath ?: voice.url
+            playAdhanSource(voice.id, source)
+        }
+    }
+
+    private fun playAdhanSource(voiceId: String, source: String) {
+        _previewingAdhanId.value = voiceId
         runCatching {
             adhanPreviewPlayer = MediaPlayer().apply {
                 setAudioAttributes(
@@ -453,7 +518,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
-                setDataSource(voice.url)
+                setDataSource(source)
                 setOnPreparedListener { it.start() }
                 setOnCompletionListener { _previewingAdhanId.value = null }
                 setOnErrorListener { _, _, _ ->

@@ -12,6 +12,7 @@ import {
   Check,
   BookOpen,
   ListMusic,
+  Loader2,
   Square,
   X,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import {
   toArabicDigits,
 } from '../data/quranMeta';
 import { recordPageRead, saveReadingProgressPoint } from '../data/islamicData';
+import { downloadAndCacheAudio } from '../data/audioCache';
 
 const CDN_BASE = 'https://cdn.jsdelivr.net/gh/fawazahmed0/quran-api@1';
 const CACHE_PREFIX = 'quran_page_v1_';
@@ -56,12 +58,15 @@ export function WebMushafPreview() {
 
   // Audio playback & queue (full page or custom range)
   const [playingKey, setPlayingKey] = useState<string | null>(null);
+  const [audioLoading, setAudioLoading] = useState(false);
+  const [audioCached, setAudioCached] = useState(false);
   const [queueLabel, setQueueLabel] = useState<string | null>(null);
   const queueRef = useRef<WebAyah[]>([]);
   const queueIdxRef = useRef(0);
   const repeatTotalRef = useRef(1);
   const repeatDoneRef = useRef(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioAbortRef = useRef<AbortController | null>(null);
 
   // Range picker state
   const [showRangeModal, setShowRangeModal] = useState(false);
@@ -240,7 +245,7 @@ export function WebMushafPreview() {
     setTimeout(() => setProgressSavedToast(null), 3500);
   };
 
-  const playUrlForAyah = (ayah: WebAyah) => {
+  const playUrlForAyah = async (ayah: WebAyah) => {
     const reciter = RECITERS.find((r) => r.id === reciterId) || RECITERS[0];
     const s = String(ayah.chapter).padStart(3, '0');
     const a = String(ayah.verse).padStart(3, '0');
@@ -248,6 +253,7 @@ export function WebMushafPreview() {
 
     if (!audioRef.current) {
       audioRef.current = new Audio();
+      audioRef.current.addEventListener('playing', () => setAudioLoading(false));
       audioRef.current.addEventListener('ended', () => {
         if (repeatDoneRef.current + 1 < repeatTotalRef.current) {
           repeatDoneRef.current += 1;
@@ -267,17 +273,41 @@ export function WebMushafPreview() {
       audioRef.current.addEventListener('error', () => stopPlayback());
     }
 
-    audioRef.current.src = url;
-    audioRef.current.play().catch(() => stopPlayback());
+    audioAbortRef.current?.abort();
+    const ctrl = new AbortController();
+    audioAbortRef.current = ctrl;
+
     setPlayingKey(`${ayah.chapter}:${ayah.verse}`);
+    setAudioLoading(true);
+    setAudioCached(false);
+
+    try {
+      const res = await downloadAndCacheAudio(url, {
+        label: `سورة ${SURAH_NAMES[ayah.chapter] || ''} آية ${ayah.verse}`,
+        signal: ctrl.signal,
+      });
+      if (ctrl.signal.aborted) return;
+      setAudioCached(res.cachedLocally);
+      audioRef.current.src = res.playableUrl;
+      await audioRef.current.play();
+      setAudioLoading(false);
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        stopPlayback();
+      }
+    }
   };
 
   const stopPlayback = () => {
+    audioAbortRef.current?.abort();
+    audioAbortRef.current = null;
     audioRef.current?.pause();
     queueRef.current = [];
     queueIdxRef.current = 0;
     repeatDoneRef.current = 0;
     setPlayingKey(null);
+    setAudioLoading(false);
+    setAudioCached(false);
     setQueueLabel(null);
   };
 
@@ -635,20 +665,33 @@ export function WebMushafPreview() {
 
           {/* Active audio banner */}
           {playingKey && queueLabel && (
-            <div className="flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--accent-soft)] px-5 py-2 text-xs text-[var(--accent)]">
-              <div className="flex items-center gap-2 font-semibold">
-                <Volume2 className="h-4 w-4 shrink-0" />
-                <span>
-                  {queueLabel} · {(RECITERS.find((r) => r.id === reciterId) || RECITERS[0]).nameAr}
-                </span>
+            <div className="border-b border-[var(--hairline)] bg-[var(--accent-soft)] px-5 py-2 text-xs text-[var(--accent)]">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold">
+                  {audioLoading ? (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                  ) : (
+                    <Volume2 className="h-4 w-4 shrink-0" />
+                  )}
+                  <span>
+                    {audioLoading ? 'جاري تحميل التلاوة وحفظها محلياً: ' : ''}
+                    {queueLabel} · {(RECITERS.find((r) => r.id === reciterId) || RECITERS[0]).nameAr}
+                    {!audioLoading && audioCached ? ' · محفوظ محلياً' : ''}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={stopPlayback}
+                  className="font-bold underline hover:opacity-80"
+                >
+                  إيقاف
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={stopPlayback}
-                className="font-bold underline hover:opacity-80"
-              >
-                إيقاف
-              </button>
+              {audioLoading && (
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface)]">
+                  <div className="h-full w-1/3 rounded-full bg-[var(--accent)] animate-indeterminate" />
+                </div>
+              )}
             </div>
           )}
 

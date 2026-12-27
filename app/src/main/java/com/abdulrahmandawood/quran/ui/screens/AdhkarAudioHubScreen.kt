@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -31,6 +33,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -42,12 +45,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +60,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abdulrahmandawood.quran.core.util.ArabicNormalizer
+import com.abdulrahmandawood.quran.core.util.AudioCacheManager
+import com.abdulrahmandawood.quran.core.util.CachedAudioProgress
 import com.abdulrahmandawood.quran.core.util.QuranConstants
 import com.abdulrahmandawood.quran.domain.model.AdhkarReciter
 import com.abdulrahmandawood.quran.domain.model.DhikrCategory
@@ -64,6 +71,7 @@ import com.abdulrahmandawood.quran.domain.model.TasbeehSession
 import com.abdulrahmandawood.quran.domain.model.UserProgressStats
 import com.abdulrahmandawood.quran.ui.theme.LocalQuranPalette
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 
 @Composable
 fun AdhkarAudioHubScreen(
@@ -88,16 +96,19 @@ fun AdhkarAudioHubScreen(
 ) {
     val palette = LocalQuranPalette.current
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var subTab by remember(initialSubTab) { mutableIntStateOf(initialSubTab) }
     val dhikrCounts = remember { mutableStateMapOf<String, Int>() }
 
-    // Real MP3 player for famous reciters' Morning & Evening Adhkar
+    // Real MP3 player for famous reciters' Morning & Evening Adhkar with local caching
     val selectedReciter = remember(selectedReciterId) { AdhkarReciter.fromId(selectedReciterId) }
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
     var playingTrackKey by remember { mutableStateOf<String?>(null) }
     var audioError by remember { mutableStateOf<String?>(null) }
+    val downloadStates = remember { mutableStateMapOf<String, CachedAudioProgress>() }
 
     fun stopAudio() {
         runCatching {
@@ -108,6 +119,45 @@ fun AdhkarAudioHubScreen(
         isPlaying = false
         isBuffering = false
         playingTrackKey = null
+    }
+
+    fun startSource(source: String, trackKey: String) {
+        runCatching {
+            mediaPlayer = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(source)
+                setOnPreparedListener {
+                    isBuffering = false
+                    isPlaying = true
+                    it.start()
+                }
+                setOnCompletionListener { stopAudio() }
+                setOnErrorListener { _, _, _ ->
+                    stopAudio()
+                    audioError = "تعذر تشغيل الصوت حالياً — تحقق من الاتصال بالإنترنت"
+                    true
+                }
+                prepareAsync()
+            }
+        }.onFailure {
+            stopAudio()
+            audioError = "تعذر تشغيل الصوت حالياً"
+        }
+    }
+
+    fun downloadOnly(url: String, trackKey: String) {
+        if (downloadStates[trackKey]?.isDownloading == true) return
+        audioError = null
+        scope.launch {
+            AudioCacheManager.downloadWithProgress(context, url) { p ->
+                downloadStates[trackKey] = p
+            }
+        }
     }
 
     fun playAudio(url: String, trackKey: String) {
@@ -125,33 +175,20 @@ fun AdhkarAudioHubScreen(
         audioError = null
         isBuffering = true
         playingTrackKey = trackKey
-        runCatching {
-            mediaPlayer = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
-                setDataSource(url)
-                setOnPreparedListener {
-                    isBuffering = false
-                    isPlaying = true
-                    it.start()
-                }
-                setOnCompletionListener {
-                    stopAudio()
-                }
-                setOnErrorListener { _, _, _ ->
-                    stopAudio()
-                    audioError = "تعذر تشغيل الصوت حالياً — تحقق من الاتصال بالإنترنت"
-                    true
-                }
-                prepareAsync()
+
+        val cached = AudioCacheManager.getCachedFile(context, url)
+        if (cached != null) {
+            downloadStates[trackKey] = CachedAudioProgress(cached.length(), cached.length(), false, true)
+            startSource(cached.absolutePath, trackKey)
+            return
+        }
+
+        scope.launch {
+            val result = AudioCacheManager.downloadWithProgress(context, url) { p ->
+                downloadStates[trackKey] = p
             }
-        }.onFailure {
-            stopAudio()
-            audioError = "تعذر تشغيل الصوت حالياً"
+            val source = result.getOrNull()?.absolutePath ?: url
+            startSource(source, trackKey)
         }
     }
 
@@ -273,6 +310,28 @@ fun AdhkarAudioHubScreen(
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val cachedFile = AudioCacheManager.getCachedFile(context, trackUrl)
+                                    val dl = downloadStates[trackKey] ?: CachedAudioProgress(
+                                        loadedBytes = cachedFile?.length() ?: 0L,
+                                        totalBytes = cachedFile?.length() ?: 0L,
+                                        isCached = cachedFile != null
+                                    )
+                                    if (dl.isCached) {
+                                        IconButton(onClick = {
+                                            if (thisTrackActive) stopAudio()
+                                            AudioCacheManager.deleteCached(context, trackUrl)
+                                            downloadStates[trackKey] = CachedAudioProgress()
+                                        }) {
+                                            Icon(Icons.Default.DeleteOutline, contentDescription = "حذف المحفوظ", tint = palette.textMuted)
+                                        }
+                                    } else {
+                                        IconButton(
+                                            onClick = { downloadOnly(trackUrl, trackKey) },
+                                            enabled = !dl.isDownloading
+                                        ) {
+                                            Icon(Icons.Default.Download, contentDescription = "تحميل وحفظ", tint = palette.gold)
+                                        }
+                                    }
                                     if (thisTrackActive && (isPlaying || isBuffering)) {
                                         IconButton(onClick = { stopAudio() }) {
                                             Icon(Icons.Default.Stop, contentDescription = "إيقاف", tint = palette.textMuted)
@@ -299,6 +358,34 @@ fun AdhkarAudioHubScreen(
                                         }
                                     }
                                 }
+                            }
+
+                            val activeCachedFile = AudioCacheManager.getCachedFile(context, trackUrl)
+                            val activeDl = downloadStates[trackKey] ?: CachedAudioProgress(
+                                loadedBytes = activeCachedFile?.length() ?: 0L,
+                                totalBytes = activeCachedFile?.length() ?: 0L,
+                                isCached = activeCachedFile != null
+                            )
+                            if (activeDl.isDownloading) {
+                                val frac = activeDl.fraction
+                                if (frac != null) {
+                                    LinearProgressIndicator(progress = { frac }, modifier = Modifier.fillMaxWidth(), color = palette.accent)
+                                } else {
+                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = palette.accent)
+                                }
+                                Text(
+                                    text = if (activeDl.totalBytes > 0L) {
+                                        "جاري التحميل والحفظ محلياً: ${activeDl.percent}% (${AudioCacheManager.formatBytesAr(activeDl.loadedBytes)} / ${AudioCacheManager.formatBytesAr(activeDl.totalBytes)})"
+                                    } else {
+                                        "جاري التحميل والحفظ محلياً: ${AudioCacheManager.formatBytesAr(activeDl.loadedBytes)}..."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(color = palette.textMuted)
+                                )
+                            } else if (activeDl.isCached) {
+                                Text(
+                                    text = "محفوظ محلياً (${AudioCacheManager.formatBytesAr(activeDl.totalBytes)}) — يعمل فوراً بدون إنترنت",
+                                    style = MaterialTheme.typography.labelSmall.copy(color = palette.accent, fontWeight = FontWeight.Bold)
+                                )
                             }
 
                             // Famous Reciter selector row

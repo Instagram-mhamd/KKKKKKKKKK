@@ -3,8 +3,10 @@ import {
   Bell,
   BookmarkPlus,
   CheckCircle2,
+  Download,
   Headphones,
   History,
+  Loader2,
   Pause,
   Play,
   RotateCcw,
@@ -22,6 +24,15 @@ import {
   loadUserStats,
   markAdhkarCompleted,
 } from '../data/islamicData';
+import {
+  downloadAndCacheAudio,
+  formatBytesAr,
+  isAudioCachedLocally,
+  listCachedAudioUrls,
+  removeCachedAudio,
+  type AudioDownloadProgress,
+} from '../data/audioCache';
+import { AudioDownloadBar } from './AudioDownloadBar';
 
 interface KhatmahHistoryRecord {
   id: number;
@@ -220,13 +231,51 @@ export function MuslimToolsSection() {
   const [adhkarError, setAdhkarError] = useState<string | null>(null);
   const [adhkarProgress, setAdhkarProgress] = useState(0);
   const [adhkarDuration, setAdhkarDuration] = useState(0);
+  const [adhkarDlProgress, setAdhkarDlProgress] = useState<AudioDownloadProgress>({
+    status: 'idle',
+    loadedBytes: 0,
+    totalBytes: 0,
+    percent: 0,
+  });
+  const [cachedAdhkarSizes, setCachedAdhkarSizes] = useState<Record<string, number>>({});
+  const [currentAdhkarUrlKey, setCurrentAdhkarUrlKey] = useState<string>('');
   const [morningDone, setMorningDone] = useState<boolean>(() => loadUserStats().morningAdhkarToday);
   const [eveningDone, setEveningDone] = useState<boolean>(() => loadUserStats().eveningAdhkarToday);
   const adhkarAudioRef = useRef<HTMLAudioElement | null>(null);
+  const adhkarAbortRef = useRef<AbortController | null>(null);
+
+  const selectedAdhkarReciter =
+    ADHKAR_RECITERS.find((r) => r.id === adhkarReciterId) || ADHKAR_RECITERS[0];
+
+  const activeAdhkarUrl =
+    adhkarCat === 'evening' ? selectedAdhkarReciter.eveningUrl : selectedAdhkarReciter.morningUrl;
+  const activeAdhkarCachedSize = cachedAdhkarSizes[activeAdhkarUrl];
+  const isActiveAdhkarCached = activeAdhkarCachedSize !== undefined;
+
+  const refreshAdhkarCache = async () => {
+    const meta = listCachedAudioUrls();
+    const map: Record<string, number> = {};
+    const urls = Array.from(
+      new Set(ADHKAR_RECITERS.flatMap((r) => [r.morningUrl, r.eveningUrl]))
+    );
+    await Promise.all(
+      urls.map(async (u) => {
+        if (await isAudioCachedLocally(u)) {
+          map[u] = meta[u]?.sizeBytes || 0;
+        }
+      })
+    );
+    setCachedAdhkarSizes(map);
+  };
 
   useEffect(() => {
+    refreshAdhkarCache();
+    const onCache = () => refreshAdhkarCache();
+    window.addEventListener('quran-audio-cache-updated', onCache);
     return () => {
+      window.removeEventListener('quran-audio-cache-updated', onCache);
       adhkarAudioRef.current?.pause();
+      adhkarAbortRef.current?.abort();
     };
   }, []);
 
@@ -237,7 +286,15 @@ export function MuslimToolsSection() {
     return `${m}:${String(s).padStart(2, '0')}`;
   };
 
+  const cancelAdhkarDownload = () => {
+    adhkarAbortRef.current?.abort();
+    adhkarAbortRef.current = null;
+    setAdhkarLoading(false);
+    setAdhkarDlProgress({ status: 'idle', loadedBytes: 0, totalBytes: 0, percent: 0 });
+  };
+
   const stopAdhkarAudio = () => {
+    cancelAdhkarDownload();
     if (adhkarAudioRef.current) {
       adhkarAudioRef.current.pause();
       adhkarAudioRef.current.currentTime = 0;
@@ -245,15 +302,10 @@ export function MuslimToolsSection() {
     setAdhkarPlaying(false);
     setAdhkarLoading(false);
     setAdhkarProgress(0);
+    setCurrentAdhkarUrlKey('');
   };
 
-  const selectedAdhkarReciter =
-    ADHKAR_RECITERS.find((r) => r.id === adhkarReciterId) || ADHKAR_RECITERS[0];
-
-  const playOrToggleAdhkarAudio = () => {
-    const targetUrl =
-      adhkarCat === 'evening' ? selectedAdhkarReciter.eveningUrl : selectedAdhkarReciter.morningUrl;
-
+  const ensureAdhkarAudio = () => {
     if (!adhkarAudioRef.current) {
       const audio = new Audio();
       audio.addEventListener('timeupdate', () => setAdhkarProgress(audio.currentTime));
@@ -275,23 +327,105 @@ export function MuslimToolsSection() {
       });
       adhkarAudioRef.current = audio;
     }
+    return adhkarAudioRef.current;
+  };
 
-    const audio = adhkarAudioRef.current;
-    if (audio.src === targetUrl && !audio.paused) {
+  const downloadAdhkarOnly = async () => {
+    if (adhkarAbortRef.current) return;
+    const targetUrl = activeAdhkarUrl;
+    const label = `${adhkarCat === 'evening' ? 'أذكار المساء' : 'أذكار الصباح'} (${selectedAdhkarReciter.nameAr})`;
+    const ctrl = new AbortController();
+    adhkarAbortRef.current = ctrl;
+    setAdhkarError(null);
+    try {
+      const res = await downloadAndCacheAudio(targetUrl, {
+        label,
+        signal: ctrl.signal,
+        onProgress: (p) => setAdhkarDlProgress(p),
+      });
+      adhkarAbortRef.current = null;
+      if (res.cachedLocally) {
+        setCachedAdhkarSizes((prev) => ({ ...prev, [targetUrl]: res.sizeBytes }));
+      } else if (res.usedFallbackStream) {
+        setAdhkarDlProgress({
+          status: 'error',
+          loadedBytes: 0,
+          totalBytes: 0,
+          percent: 0,
+          errorMessage: 'الخادم لا يدعم الحفظ المباشر، يمكنك الضغط على «استماع الآن» للبث المباشر.',
+        });
+      }
+    } catch {
+      adhkarAbortRef.current = null;
+    }
+  };
+
+  const deleteCachedAdhkar = async () => {
+    if (currentAdhkarUrlKey === activeAdhkarUrl) {
+      stopAdhkarAudio();
+    }
+    await removeCachedAudio(activeAdhkarUrl);
+    setCachedAdhkarSizes((prev) => {
+      const next = { ...prev };
+      delete next[activeAdhkarUrl];
+      return next;
+    });
+    setAdhkarDlProgress({ status: 'idle', loadedBytes: 0, totalBytes: 0, percent: 0 });
+  };
+
+  const playOrToggleAdhkarAudio = async () => {
+    const targetUrl = activeAdhkarUrl;
+    const audio = ensureAdhkarAudio();
+
+    if (currentAdhkarUrlKey === targetUrl && !audio.paused) {
       audio.pause();
       return;
     }
-    if (audio.src !== targetUrl) {
-      audio.src = targetUrl;
-      setAdhkarProgress(0);
-      setAdhkarDuration(0);
+    if (currentAdhkarUrlKey === targetUrl && audio.src) {
+      setAdhkarError(null);
+      audio.play().catch(() => {
+        setAdhkarError('تعذر بدء التشغيل الصوتي حالياً.');
+      });
+      return;
     }
+
+    if (adhkarLoading) {
+      cancelAdhkarDownload();
+      return;
+    }
+
     setAdhkarError(null);
     setAdhkarLoading(true);
-    audio.play().catch(() => {
+    setAdhkarProgress(0);
+    setAdhkarDuration(0);
+
+    const ctrl = new AbortController();
+    adhkarAbortRef.current = ctrl;
+    const label = `${adhkarCat === 'evening' ? 'أذكار المساء' : 'أذكار الصباح'} (${selectedAdhkarReciter.nameAr})`;
+
+    try {
+      const res = await downloadAndCacheAudio(targetUrl, {
+        label,
+        signal: ctrl.signal,
+        onProgress: (p) => setAdhkarDlProgress(p),
+      });
+      adhkarAbortRef.current = null;
+      if (res.cachedLocally) {
+        setCachedAdhkarSizes((prev) => ({ ...prev, [targetUrl]: res.sizeBytes }));
+      }
+      audio.src = res.playableUrl;
+      setCurrentAdhkarUrlKey(targetUrl);
+      await audio.play();
+      if (res.usedFallbackStream) {
+        setAdhkarDlProgress({ status: 'idle', loadedBytes: 0, totalBytes: 0, percent: 0 });
+      }
+    } catch (err) {
+      adhkarAbortRef.current = null;
       setAdhkarLoading(false);
-      setAdhkarError('تعذر بدء التشغيل الصوتي حالياً.');
-    });
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setAdhkarError('تعذر بدء التشغيل الصوتي حالياً.');
+      }
+    }
   };
 
   const handleSelectAdhkarReciter = (id: string) => {
@@ -299,6 +433,7 @@ export function MuslimToolsSection() {
     localStorage.setItem('quran_adhkar_reciter', id);
     stopAdhkarAudio();
     setAdhkarError(null);
+    setAdhkarDlProgress({ status: 'idle', loadedBytes: 0, totalBytes: 0, percent: 0 });
   };
 
   const handleMarkAdhkarDone = (isMorning: boolean) => {
@@ -892,21 +1027,64 @@ export function MuslimToolsSection() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!isActiveAdhkarCached ? (
+                        <button
+                          type="button"
+                          onClick={downloadAdhkarOnly}
+                          disabled={adhkarDlProgress.status === 'downloading'}
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--accent-gold)]/55 bg-[var(--surface)] px-3.5 py-2 text-xs font-bold text-[var(--ink)] transition-colors hover:bg-[var(--accent-soft)] disabled:opacity-55"
+                        >
+                          {adhkarDlProgress.status === 'downloading' ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
+                          )}
+                          <span>تحميل وحفظ محلياً</span>
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent-soft)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--accent)]">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>
+                              محفوظ {activeAdhkarCachedSize > 0 ? `(${formatBytesAr(activeAdhkarCachedSize)})` : 'محلياً'}
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={deleteCachedAdhkar}
+                            title="حذف الملف المحفوظ"
+                            aria-label="حذف الملف المحفوظ"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+
                       <button
                         type="button"
                         onClick={playOrToggleAdhkarAudio}
                         className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-[var(--accent)] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[var(--accent-hover)]"
                       >
-                        {adhkarPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                        {adhkarLoading ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : adhkarPlaying ? (
+                          <Pause className="h-3.5 w-3.5" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5" />
+                        )}
                         <span>
                           {adhkarLoading
                             ? 'جاري التحميل...'
                             : adhkarPlaying
                               ? 'إيقاف مؤقت'
-                              : 'استماع الآن'}
+                              : isActiveAdhkarCached
+                                ? 'تشغيل فوري'
+                                : 'استماع الآن'}
                         </span>
                       </button>
+
                       {(adhkarPlaying || adhkarProgress > 0) && (
                         <button
                           type="button"
@@ -920,22 +1098,44 @@ export function MuslimToolsSection() {
                     </div>
                   </div>
 
+                  {/* Live Download & Caching Progress Bar */}
+                  {adhkarDlProgress.status !== 'idle' && adhkarDlProgress.status !== 'cached' && (
+                    <div className="mt-4">
+                      <AudioDownloadBar
+                        progress={adhkarDlProgress}
+                        label={`${adhkarCat === 'evening' ? 'أذكار المساء' : 'أذكار الصباح'} — ${selectedAdhkarReciter.nameAr}`}
+                        onCancel={cancelAdhkarDownload}
+                      />
+                    </div>
+                  )}
+
                   {/* Reciter Picker */}
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {ADHKAR_RECITERS.map((r) => (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => handleSelectAdhkarReciter(r.id)}
-                        className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                          adhkarReciterId === r.id
-                            ? 'bg-[var(--accent)] text-white'
-                            : 'border border-[var(--hairline)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--accent-soft)]'
-                        }`}
-                      >
-                        {r.nameAr}
-                      </button>
-                    ))}
+                    {ADHKAR_RECITERS.map((r) => {
+                      const reciterUrl = adhkarCat === 'evening' ? r.eveningUrl : r.morningUrl;
+                      const isCached = cachedAdhkarSizes[reciterUrl] !== undefined;
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => handleSelectAdhkarReciter(r.id)}
+                          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            adhkarReciterId === r.id
+                              ? 'bg-[var(--accent)] text-white'
+                              : 'border border-[var(--hairline)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--accent-soft)]'
+                          }`}
+                        >
+                          <span>{r.nameAr}</span>
+                          {isCached && (
+                            <CheckCircle2
+                              className={`h-3.5 w-3.5 ${
+                                adhkarReciterId === r.id ? 'text-white' : 'text-[var(--accent)]'
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   {/* Audio Scrubber */}

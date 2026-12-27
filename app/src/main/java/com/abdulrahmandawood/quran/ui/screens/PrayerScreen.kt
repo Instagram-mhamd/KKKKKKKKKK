@@ -32,6 +32,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
@@ -45,8 +48,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -75,6 +80,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.abdulrahmandawood.quran.core.util.ArabicNormalizer
+import com.abdulrahmandawood.quran.core.util.AudioCacheManager
+import com.abdulrahmandawood.quran.core.util.CachedAudioProgress
 import com.abdulrahmandawood.quran.core.util.IslamicCalendarHelper
 import com.abdulrahmandawood.quran.domain.model.AdhanVoice
 import com.abdulrahmandawood.quran.domain.model.PrayerCityPreset
@@ -89,12 +96,15 @@ fun PrayerScreen(
     isLoading: Boolean,
     errorText: String?,
     previewingAdhanId: String?,
+    adhanDownloadStates: Map<String, CachedAudioProgress> = emptyMap(),
     initialSubTab: Int = 0,
     onRefresh: () -> Unit,
     onSelectCity: (PrayerCityPreset) -> Unit,
     onUpdateGps: (Double, Double) -> Unit,
     onUpdateAdhanPrefs: (enabled: Boolean, preMinutes: Int, voiceId: String) -> Unit,
     onPreviewAdhan: (AdhanVoice) -> Unit,
+    onDownloadAdhan: (AdhanVoice) -> Unit = {},
+    onDeleteAdhan: (AdhanVoice) -> Unit = {},
     onUpdateOccasionAlerts: (whiteDays: Boolean, monThu: Boolean, dhulHijjah: Boolean, ramadan: Boolean) -> Unit
 ) {
     val palette = LocalQuranPalette.current
@@ -176,6 +186,7 @@ fun PrayerScreen(
                 isLoading = isLoading,
                 errorText = errorText,
                 previewingAdhanId = previewingAdhanId,
+                adhanDownloadStates = adhanDownloadStates,
                 showCityPicker = showCityPicker,
                 onToggleCityPicker = { showCityPicker = !showCityPicker },
                 onRefresh = onRefresh,
@@ -185,7 +196,9 @@ fun PrayerScreen(
                     showCityPicker = false
                 },
                 onUpdateAdhanPrefs = onUpdateAdhanPrefs,
-                onPreviewAdhan = onPreviewAdhan
+                onPreviewAdhan = onPreviewAdhan,
+                onDownloadAdhan = onDownloadAdhan,
+                onDeleteAdhan = onDeleteAdhan
             )
 
             1 -> QiblaCompassTab(
@@ -210,17 +223,35 @@ private fun PrayerTimingsTab(
     isLoading: Boolean,
     errorText: String?,
     previewingAdhanId: String?,
+    adhanDownloadStates: Map<String, CachedAudioProgress>,
     showCityPicker: Boolean,
     onToggleCityPicker: () -> Unit,
     onRefresh: () -> Unit,
     onRequestGps: () -> Unit,
     onSelectCity: (PrayerCityPreset) -> Unit,
     onUpdateAdhanPrefs: (Boolean, Int, String) -> Unit,
-    onPreviewAdhan: (AdhanVoice) -> Unit
+    onPreviewAdhan: (AdhanVoice) -> Unit,
+    onDownloadAdhan: (AdhanVoice) -> Unit,
+    onDeleteAdhan: (AdhanVoice) -> Unit
 ) {
     val palette = LocalQuranPalette.current
     val nextPrayer = remember(timings) { IslamicCalendarHelper.nextPrayerInfo(timings.orderedPrayers) }
     val preOptions = listOf(0, 5, 10, 15, 20, 30)
+    var citySearchQuery by remember { mutableStateOf("") }
+    var onlySyriaFilter by remember { mutableStateOf(true) }
+    val filteredCities = remember(citySearchQuery, onlySyriaFilter) {
+        val q = ArabicNormalizer.normalize(citySearchQuery.trim())
+        IslamicCalendarHelper.CITY_PRESETS.filter { city ->
+            if (q.isNotEmpty()) {
+                val hay = ArabicNormalizer.normalize("${city.nameAr} ${city.cityQuery} ${city.countryQuery}")
+                hay.contains(q)
+            } else if (onlySyriaFilter) {
+                city.countryQuery == "Syria"
+            } else {
+                true
+            }
+        }
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -327,9 +358,50 @@ private fun PrayerTimingsTab(
                     border = BorderStroke(1.dp, palette.divider),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("اختر مدينتك:", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
-                        IslamicCalendarHelper.CITY_PRESETS.chunked(3).forEach { row ->
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("اختر مدينتك (سوريا والدول العربية):", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        OutlinedTextField(
+                            value = citySearchQuery,
+                            onValueChange = { citySearchQuery = it },
+                            placeholder = { Text("ابحث عن مدينة (مثل: إدلب، دوما، القامشلي...)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(
+                                onClick = { onlySyriaFilter = true },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (onlySyriaFilter) palette.accent else palette.surfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "مدن سوريا",
+                                    modifier = Modifier.padding(vertical = 7.dp),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = if (onlySyriaFilter) Color.White else palette.textPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                            }
+                            Surface(
+                                onClick = { onlySyriaFilter = false },
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (!onlySyriaFilter) palette.accent else palette.surfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = "جميع الدول العربية",
+                                    modifier = Modifier.padding(vertical = 7.dp),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        color = if (!onlySyriaFilter) Color.White else palette.textPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                )
+                            }
+                        }
+                        filteredCities.take(60).chunked(2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 row.forEach { city ->
                                     val selected = settings.cityName == city.nameAr && !settings.useGpsLocation
@@ -341,7 +413,7 @@ private fun PrayerTimingsTab(
                                     ) {
                                         Text(
                                             text = city.nameAr,
-                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
                                             textAlign = TextAlign.Center,
                                             maxLines = 1,
                                             style = MaterialTheme.typography.labelMedium.copy(
@@ -351,6 +423,7 @@ private fun PrayerTimingsTab(
                                         )
                                     }
                                 }
+                                if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
@@ -465,10 +538,11 @@ private fun PrayerTimingsTab(
                         }
                     }
 
-                    Text("اختر صوت الأذان:", style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted))
+                    Text("اختر صوت الأذان (يُحفظ محلياً ليعمل بدون إنترنت):", style = MaterialTheme.typography.labelMedium.copy(color = palette.textMuted))
                     AdhanVoice.entries.forEach { voice ->
                         val selected = settings.adhanVoiceId == voice.id
                         val isPreviewing = previewingAdhanId == voice.id
+                        val dl = adhanDownloadStates[voice.id] ?: CachedAudioProgress()
                         Surface(
                             onClick = { onUpdateAdhanPrefs(settings.adhanEnabled, settings.preAdhanMinutes, voice.id) },
                             shape = RoundedCornerShape(12.dp),
@@ -476,29 +550,97 @@ private fun PrayerTimingsTab(
                             border = BorderStroke(1.dp, if (selected) palette.accent else palette.divider),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = voice.titleAr,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) palette.accent else palette.textPrimary
-                                    )
-                                    Text(
-                                        text = voice.subtitleAr,
-                                        style = MaterialTheme.typography.labelSmall.copy(color = palette.textMuted)
-                                    )
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = voice.titleAr,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) palette.accent else palette.textPrimary
+                                            )
+                                            if (dl.isCached) {
+                                                Icon(
+                                                    imageVector = Icons.Default.CheckCircle,
+                                                    contentDescription = "محفوظ محلياً",
+                                                    tint = palette.accent,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = if (dl.isCached) "${voice.subtitleAr} · محفوظ (${AudioCacheManager.formatBytesAr(dl.totalBytes)})" else voice.subtitleAr,
+                                            style = MaterialTheme.typography.labelSmall.copy(color = palette.textMuted)
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (dl.isCached) {
+                                            IconButton(onClick = { onDeleteAdhan(voice) }) {
+                                                Icon(
+                                                    imageVector = Icons.Default.DeleteOutline,
+                                                    contentDescription = "حذف المحفوظ",
+                                                    tint = palette.textMuted
+                                                )
+                                            }
+                                        } else {
+                                            IconButton(
+                                                onClick = { onDownloadAdhan(voice) },
+                                                enabled = !dl.isDownloading
+                                            ) {
+                                                if (dl.isDownloading) {
+                                                    CircularProgressIndicator(
+                                                        color = palette.accent,
+                                                        strokeWidth = 2.dp,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Download,
+                                                        contentDescription = "تحميل وحفظ",
+                                                        tint = palette.gold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        IconButton(onClick = { onPreviewAdhan(voice) }) {
+                                            Icon(
+                                                imageVector = if (isPreviewing) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                                contentDescription = if (isPreviewing) "إيقاف" else "استماع",
+                                                tint = if (isPreviewing) palette.gold else palette.accent
+                                            )
+                                        }
+                                    }
                                 }
-                                IconButton(onClick = { onPreviewAdhan(voice) }) {
-                                    Icon(
-                                        imageVector = if (isPreviewing) Icons.Default.Stop else Icons.Default.PlayArrow,
-                                        contentDescription = if (isPreviewing) "إيقاف" else "استماع",
-                                        tint = if (isPreviewing) palette.gold else palette.accent
+                                if (dl.isDownloading) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    val frac = dl.fraction
+                                    if (frac != null) {
+                                        LinearProgressIndicator(
+                                            progress = { frac },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            color = palette.accent
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            color = palette.accent
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = if (dl.totalBytes > 0L) {
+                                            "جاري التحميل: ${dl.percent}% (${AudioCacheManager.formatBytesAr(dl.loadedBytes)} / ${AudioCacheManager.formatBytesAr(dl.totalBytes)})"
+                                        } else {
+                                            "جاري التحميل: ${AudioCacheManager.formatBytesAr(dl.loadedBytes)}..."
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(color = palette.textMuted)
                                     )
                                 }
                             }

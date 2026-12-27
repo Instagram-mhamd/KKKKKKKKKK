@@ -1,11 +1,13 @@
-export interface CityPreset {
-  id: string;
-  nameAr: string;
-  countryAr: string;
-  lat: number;
-  lon: number;
-  method: number; // AlAdhan calculation method
-}
+export {
+  ARAB_COUNTRIES,
+  ARAB_CITY_PRESETS as CITY_PRESETS,
+  SYRIA_GOVERNORATES,
+  normalizeArabicQuery,
+  searchRemotePlace,
+  type CityPreset,
+  type CountryGroup,
+  type GeocodedPlace,
+} from './arabCities';
 
 export interface AdhanVoice {
   id: string;
@@ -84,28 +86,7 @@ export interface AchievementBadge {
   unlocked: boolean;
 }
 
-// Verified free global cities with appropriate AlAdhan calculation methods
-// 4 = Umm Al-Qura (Saudi), 5 = Egyptian General Authority, 3 = MWL, 2 = ISNA, 13 = Diyanet
-export const CITY_PRESETS: CityPreset[] = [
-  { id: 'makkah', nameAr: 'مكة المكرمة', countryAr: 'السعودية', lat: 21.3891, lon: 39.8579, method: 4 },
-  { id: 'madinah', nameAr: 'المدينة المنورة', countryAr: 'السعودية', lat: 24.5247, lon: 39.5692, method: 4 },
-  { id: 'riyadh', nameAr: 'الرياض', countryAr: 'السعودية', lat: 24.7136, lon: 46.6753, method: 4 },
-  { id: 'jeddah', nameAr: 'جدة', countryAr: 'السعودية', lat: 21.4858, lon: 39.1925, method: 4 },
-  { id: 'cairo', nameAr: 'القاهرة', countryAr: 'مصر', lat: 30.0444, lon: 31.2357, method: 5 },
-  { id: 'alexandria', nameAr: 'الإسكندرية', countryAr: 'مصر', lat: 31.2001, lon: 29.9187, method: 5 },
-  { id: 'amman', nameAr: 'عمّان', countryAr: 'الأردن', lat: 31.9454, lon: 35.9284, method: 3 },
-  { id: 'jerusalem', nameAr: 'القدس', countryAr: 'فلسطين', lat: 31.7683, lon: 35.2137, method: 3 },
-  { id: 'damascus', nameAr: 'دمشق', countryAr: 'سوريا', lat: 33.5138, lon: 36.2765, method: 3 },
-  { id: 'baghdad', nameAr: 'بغداد', countryAr: 'العراق', lat: 33.3152, lon: 44.3661, method: 3 },
-  { id: 'dubai', nameAr: 'دبي', countryAr: 'الإمارات', lat: 25.2048, lon: 55.2708, method: 16 },
-  { id: 'doha', nameAr: 'الدوحة', countryAr: 'قطر', lat: 25.2854, lon: 51.531, method: 10 },
-  { id: 'kuwait', nameAr: 'الكويت', countryAr: 'الكويت', lat: 29.3759, lon: 47.9774, method: 9 },
-  { id: 'istanbul', nameAr: 'إسطنبول', countryAr: 'تركيا', lat: 41.0082, lon: 28.9784, method: 13 },
-  { id: 'rabat', nameAr: 'الرباط', countryAr: 'المغرب', lat: 34.0209, lon: -6.8416, method: 21 },
-  { id: 'algiers', nameAr: 'الجزائر', countryAr: 'الجزائر', lat: 36.7538, lon: 3.0588, method: 19 },
-  { id: 'london', nameAr: 'لندن', countryAr: 'بريطانيا', lat: 51.5072, lon: -0.1276, method: 3 },
-  { id: 'newyork', nameAr: 'نيويورك', countryAr: 'أمريكا', lat: 40.7128, lon: -74.006, method: 2 },
-];
+// Comprehensive Arab & Syria city presets are imported & re-exported from ./arabCities
 
 // Verified live MP3 Adhan voices (200 OK audio/mpeg)
 export const ADHAN_VOICES: AdhanVoice[] = [

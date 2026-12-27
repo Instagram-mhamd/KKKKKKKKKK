@@ -2,12 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   CalendarDays,
+  CheckCircle2,
   Compass,
+  Download,
+  Loader2,
   LocateFixed,
   MapPin,
   Play,
   RefreshCw,
+  Search,
   Square,
+  Trash2,
   Volume2,
 } from 'lucide-react';
 import {
@@ -22,26 +27,38 @@ import {
   loadOccasionPrefs,
   qiblaBearingDegrees,
   saveOccasionPrefs,
+  type CityPreset,
+  type GeocodedPlace,
   type OccasionAlertPrefs,
   type PrayerTimingsData,
 } from '../data/islamicData';
+import {
+  downloadAndCacheAudio,
+  formatBytesAr,
+  isAudioCachedLocally,
+  listCachedAudioUrls,
+  removeCachedAudio,
+  type AudioDownloadProgress,
+} from '../data/audioCache';
 import { toArabicDigits } from '../data/quranMeta';
+import { ArabCityPickerModal } from './ArabCityPickerModal';
+import { AudioDownloadBar } from './AudioDownloadBar';
 
 const PRE_ADHAN_OPTIONS = [0, 5, 10, 15, 20, 30];
 
 export function PrayerHubSection() {
   const [subTab, setSubTab] = useState<'timings' | 'qibla' | 'calendar'>('timings');
 
-  const [cityId, setCityId] = useState<string>(() => localStorage.getItem('quran_city_id') || 'makkah');
+  const [cityPickerOpen, setCityPickerOpen] = useState(false);
   const [coords, setCoords] = useState<{ lat: number; lon: number; label: string; method: number }>(() => {
     const savedLat = Number(localStorage.getItem('quran_lat'));
     const savedLon = Number(localStorage.getItem('quran_lon'));
     const savedLabel = localStorage.getItem('quran_loc_label');
     const savedMethod = Number(localStorage.getItem('quran_method'));
     if (savedLat && savedLon && savedLabel) {
-      return { lat: savedLat, lon: savedLon, label: savedLabel, method: savedMethod || 4 };
+      return { lat: savedLat, lon: savedLon, label: savedLabel, method: savedMethod || 3 };
     }
-    const def = CITY_PRESETS[0];
+    const def = CITY_PRESETS.find((c) => c.id === 'sy_damascus') || CITY_PRESETS[0];
     return { lat: def.lat, lon: def.lon, label: `${def.nameAr}، ${def.countryAr}`, method: def.method };
   });
 
@@ -59,13 +76,46 @@ export function PrayerHubSection() {
     return PRE_ADHAN_OPTIONS.includes(raw) ? raw : 10;
   });
   const [voiceId, setVoiceId] = useState<string>(() => localStorage.getItem('quran_adhan_voice') || ADHAN_VOICES[0].id);
+
+  // Audio playback, local caching & progress state per voice
   const [previewingId, setPreviewingId] = useState<string | null>(null);
+  const [bufferingId, setBufferingId] = useState<string | null>(null);
+  const [cachedSizes, setCachedSizes] = useState<Record<string, number>>({});
+  const [progressByVoice, setProgressByVoice] = useState<Record<string, AudioDownloadProgress>>({});
+  const [downloadingAll, setDownloadingAll] = useState(false);
+
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const abortControllersRef = useRef<Record<string, AbortController>>({});
 
   const [deviceHeading, setDeviceHeading] = useState<number | null>(null);
   const [compassActive, setCompassActive] = useState(false);
 
   const [occasionPrefs, setOccasionPrefs] = useState<OccasionAlertPrefs>(() => loadOccasionPrefs());
+
+  const refreshCacheStatus = async () => {
+    const meta = listCachedAudioUrls();
+    const map: Record<string, number> = {};
+    await Promise.all(
+      ADHAN_VOICES.map(async (v) => {
+        const ok = await isAudioCachedLocally(v.url);
+        if (ok) {
+          map[v.id] = meta[v.url]?.sizeBytes || 0;
+        }
+      })
+    );
+    setCachedSizes(map);
+  };
+
+  useEffect(() => {
+    refreshCacheStatus();
+    const listener = () => {
+      refreshCacheStatus();
+    };
+    window.addEventListener('quran-audio-cache-updated', listener);
+    return () => {
+      window.removeEventListener('quran-audio-cache-updated', listener);
+    };
+  }, []);
 
   const loadTimings = async (lat: number, lon: number, method: number) => {
     setLoading(true);
@@ -87,29 +137,33 @@ export function PrayerHubSection() {
   useEffect(() => {
     return () => {
       audioRef.current?.pause();
+      Object.values(abortControllersRef.current).forEach((ctrl) => ctrl.abort());
     };
   }, []);
 
-  const handleSelectCity = (id: string) => {
-    const preset = CITY_PRESETS.find((c) => c.id === id);
-    if (!preset) return;
-    setCityId(id);
-    localStorage.setItem('quran_city_id', id);
-    localStorage.setItem('quran_lat', String(preset.lat));
-    localStorage.setItem('quran_lon', String(preset.lon));
-    localStorage.setItem('quran_loc_label', `${preset.nameAr}، ${preset.countryAr}`);
-    localStorage.setItem('quran_method', String(preset.method));
-    setCoords({
-      lat: preset.lat,
-      lon: preset.lon,
-      label: `${preset.nameAr}، ${preset.countryAr}`,
-      method: preset.method,
-    });
+  const persistLocation = (cityId: string, lat: number, lon: number, label: string, method: number) => {
+    localStorage.setItem('quran_city_id', cityId);
+    localStorage.setItem('quran_lat', String(lat));
+    localStorage.setItem('quran_lon', String(lon));
+    localStorage.setItem('quran_loc_label', label);
+    localStorage.setItem('quran_method', String(method));
+    setCoords({ lat, lon, label, method });
+  };
+
+  const handleSelectPreset = (preset: CityPreset) => {
+    const label = preset.regionAr && preset.regionAr !== preset.nameAr
+      ? `${preset.nameAr} (${preset.regionAr})، ${preset.countryAr}`
+      : `${preset.nameAr}، ${preset.countryAr}`;
+    persistLocation(preset.id, preset.lat, preset.lon, label, preset.method);
+  };
+
+  const handleSelectCustomPlace = (place: GeocodedPlace) => {
+    persistLocation('custom', place.lat, place.lon, place.label, place.method);
   };
 
   const handleUseGps = () => {
     if (!navigator.geolocation) {
-      setError('تحديد الموقع غير مدعوم في هذا المتصفح، يمكنك اختيار مدينتك من القائمة.');
+      setError('تحديد الموقع غير مدعوم في هذا المتصفح، يمكنك البحث عن مدينتك أو قريتك.');
       return;
     }
     setLocating(true);
@@ -118,37 +172,176 @@ export function PrayerHubSection() {
       (pos) => {
         const lat = Number(pos.coords.latitude.toFixed(4));
         const lon = Number(pos.coords.longitude.toFixed(4));
-        const label = 'موقعك الحالي';
-        localStorage.setItem('quran_lat', String(lat));
-        localStorage.setItem('quran_lon', String(lon));
-        localStorage.setItem('quran_loc_label', label);
-        localStorage.setItem('quran_method', '3');
-        setCityId('gps');
-        setCoords({ lat, lon, label, method: 3 });
+        persistLocation('gps', lat, lon, 'موقعك الحالي (GPS)', 3);
         setLocating(false);
       },
       () => {
         setLocating(false);
-        setError('لم يتم منح إذن الموقع، يمكنك اختيار مدينتك يدوياً من القائمة.');
+        setError('لم يتم منح إذن الموقع، يمكنك البحث عن مدينتك يدوياً من زر «تغيير المدينة».');
       },
       { enableHighAccuracy: false, timeout: 10000 }
     );
   };
 
-  const toggleAdhanVoicePreview = (id: string, url: string) => {
+  const ensureAudioElement = () => {
+    if (!audioRef.current) {
+      const audio = new Audio();
+      audio.addEventListener('playing', () => {
+        setBufferingId(null);
+      });
+      audio.addEventListener('waiting', () => {
+        setBufferingId((curr) => curr);
+      });
+      audio.addEventListener('ended', () => {
+        setPreviewingId(null);
+        setBufferingId(null);
+      });
+      audio.addEventListener('error', () => {
+        setPreviewingId(null);
+        setBufferingId(null);
+      });
+      audioRef.current = audio;
+    }
+    return audioRef.current;
+  };
+
+  const cancelVoiceDownload = (id: string) => {
+    abortControllersRef.current[id]?.abort();
+    delete abortControllersRef.current[id];
+    setProgressByVoice((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    if (bufferingId === id) setBufferingId(null);
+  };
+
+  const downloadVoiceOnly = async (id: string, url: string, nameAr: string) => {
+    if (abortControllersRef.current[id]) return null;
+    const controller = new AbortController();
+    abortControllersRef.current[id] = controller;
+
+    try {
+      const res = await downloadAndCacheAudio(url, {
+        label: nameAr,
+        signal: controller.signal,
+        onProgress: (p) => {
+          setProgressByVoice((prev) => ({ ...prev, [id]: p }));
+        },
+      });
+      delete abortControllersRef.current[id];
+      if (res.cachedLocally) {
+        setCachedSizes((prev) => ({ ...prev, [id]: res.sizeBytes }));
+      }
+      if (res.usedFallbackStream) {
+        setProgressByVoice((prev) => ({
+          ...prev,
+          [id]: {
+            status: 'error',
+            loadedBytes: 0,
+            totalBytes: 0,
+            percent: 0,
+            errorMessage: 'الخادم لا يسمح بالحفظ المباشر عبر المتصفح، لكن يمكنك الاستماع بالبث المباشر.',
+          },
+        }));
+      }
+      return res;
+    } catch {
+      delete abortControllersRef.current[id];
+      return null;
+    }
+  };
+
+  const toggleAdhanVoicePreview = async (id: string, url: string, nameAr: string) => {
+    if (previewingId === id || bufferingId === id) {
+      cancelVoiceDownload(id);
+      audioRef.current?.pause();
+      setPreviewingId(null);
+      setBufferingId(null);
+      return;
+    }
+
+    audioRef.current?.pause();
+    setPreviewingId(null);
+    setBufferingId(id);
+
+    // Download/read from local cache with live progress bar before playing
+    const controller = new AbortController();
+    abortControllersRef.current[id] = controller;
+
+    try {
+      const res = await downloadAndCacheAudio(url, {
+        label: nameAr,
+        signal: controller.signal,
+        onProgress: (p) => {
+          setProgressByVoice((prev) => ({ ...prev, [id]: p }));
+        },
+      });
+      delete abortControllersRef.current[id];
+
+      if (res.cachedLocally) {
+        setCachedSizes((prev) => ({ ...prev, [id]: res.sizeBytes }));
+      }
+
+      const audio = ensureAudioElement();
+      audio.src = res.playableUrl;
+      setPreviewingId(id);
+
+      await audio.play();
+      setBufferingId(null);
+      if (res.usedFallbackStream) {
+        setProgressByVoice((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      }
+    } catch (err) {
+      delete abortControllersRef.current[id];
+      setPreviewingId(null);
+      setBufferingId(null);
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        setProgressByVoice((prev) => ({
+          ...prev,
+          [id]: {
+            status: 'error',
+            loadedBytes: 0,
+            totalBytes: 0,
+            percent: 0,
+            errorMessage: 'تعذر تشغيل صوت المؤذن حالياً. تحقق من الإنترنت وحاول مجدداً.',
+          },
+        }));
+      }
+    }
+  };
+
+  const handleDeleteCachedVoice = async (id: string, url: string) => {
     if (previewingId === id) {
       audioRef.current?.pause();
       setPreviewingId(null);
-      return;
     }
-    if (!audioRef.current) {
-      audioRef.current = new Audio();
-      audioRef.current.addEventListener('ended', () => setPreviewingId(null));
-      audioRef.current.addEventListener('error', () => setPreviewingId(null));
+    await removeCachedAudio(url);
+    setCachedSizes((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setProgressByVoice((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const handleDownloadAllVoices = async () => {
+    if (downloadingAll) return;
+    setDownloadingAll(true);
+    for (const v of ADHAN_VOICES) {
+      if (cachedSizes[v.id] === undefined) {
+        await downloadVoiceOnly(v.id, v.url, v.nameAr);
+      }
     }
-    audioRef.current.src = url;
-    audioRef.current.play().catch(() => setPreviewingId(null));
-    setPreviewingId(id);
+    setDownloadingAll(false);
   };
 
   const selectVoice = (id: string) => {
@@ -195,6 +388,9 @@ export function PrayerHubSection() {
   const todayHijri = useMemo(() => getHijriParts(new Date()), []);
   const occasions = useMemo(() => getUpcomingHijriOccasions(occasionPrefs), [occasionPrefs]);
 
+  const cachedVoiceCount = Object.keys(cachedSizes).length;
+  const totalCachedBytes = Object.values(cachedSizes).reduce((sum, n) => sum + n, 0);
+
   const prayerRows = timings
     ? [
         { key: 'fajr', label: 'الفجر', time: timings.fajr },
@@ -213,7 +409,7 @@ export function PrayerHubSection() {
           <div>
             <p className="text-xs font-semibold text-[var(--accent-gold)]">الصلاة والقبلة والتقويم</p>
             <h2 className="mt-1 text-2xl font-bold text-[var(--ink)] sm:text-3xl">
-              مواقيت الصلاة واتجاه القبلة والمناسبات الهجرية
+              مواقيت الصلاة لجميع المدن العربية وسوريا
             </h2>
           </div>
 
@@ -242,8 +438,8 @@ export function PrayerHubSection() {
         <div className="mt-6 rounded-2xl border border-[var(--hairline)] bg-[var(--surface)] p-6 sm:p-8">
           {/* Shared location bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hairline)] pb-5">
-            <div className="flex items-center gap-2 text-sm">
-              <MapPin className="h-4 w-4 text-[var(--accent-gold)]" />
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <MapPin className="h-4 w-4 shrink-0 text-[var(--accent-gold)]" />
               <span className="font-bold text-[var(--ink)]">{coords.label}</span>
               {timings && (
                 <>
@@ -254,19 +450,14 @@ export function PrayerHubSection() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={cityId === 'gps' ? '' : cityId}
-                onChange={(e) => e.target.value && handleSelectCity(e.target.value)}
-                aria-label="اختيار المدينة"
-                className="rounded-lg border border-[var(--hairline)] bg-[var(--surface-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)]"
+              <button
+                type="button"
+                onClick={() => setCityPickerOpen(true)}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--accent-gold)]/55 bg-[var(--surface-subtle)] px-3.5 py-1.5 text-xs font-bold text-[var(--ink)] transition-colors hover:bg-[var(--accent-soft)]"
               >
-                {cityId === 'gps' && <option value="">موقعك الحالي (GPS)</option>}
-                {CITY_PRESETS.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nameAr} — {c.countryAr}
-                  </option>
-                ))}
-              </select>
+                <Search className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
+                <span>تغيير المدينة أو القرية</span>
+              </button>
 
               <button
                 type="button"
@@ -299,11 +490,14 @@ export function PrayerHubSection() {
               )}
 
               {loading && !timings ? (
-                <p className="py-10 text-center text-sm text-[var(--ink-muted)]">جاري جلب مواقيت الصلاة لمنطقتك...</p>
+                <div className="flex flex-col items-center justify-center gap-2 py-10 text-sm text-[var(--ink-muted)]">
+                  <Loader2 className="h-5 w-5 animate-spin text-[var(--accent)]" />
+                  <span>جاري جلب مواقيت الصلاة لمنطقتك...</span>
+                </div>
               ) : (
                 timings && (
                   <div className="grid gap-6 lg:grid-cols-12">
-                    <div className="space-y-4 lg:col-span-6">
+                    <div className="space-y-4 lg:col-span-5">
                       {nextPrayer && (
                         <div className="rounded-2xl border border-[var(--accent-gold)]/50 bg-[var(--surface-subtle)] p-5">
                           <div className="flex items-center justify-between gap-3">
@@ -335,10 +529,14 @@ export function PrayerHubSection() {
                           );
                         })}
                       </div>
+
+                      <p className="text-[11px] text-[var(--ink-muted)]">
+                        لم تجد قريتك؟ اضغط «تغيير المدينة أو القرية» ثم ابحث عنها مباشرة على الخريطة.
+                      </p>
                     </div>
 
-                    {/* Adhan Reminder & Voices */}
-                    <div className="space-y-4 lg:col-span-6">
+                    {/* Adhan Reminder & Voices with Download Progress + Local Cache */}
+                    <div className="space-y-4 lg:col-span-7">
                       <div className="flex items-center justify-between rounded-xl border border-[var(--hairline)] bg-[var(--surface-subtle)] px-4 py-3">
                         <div className="flex items-center gap-2.5 text-sm font-bold text-[var(--ink)]">
                           <Bell className="h-4 w-4 text-[var(--accent-gold)]" />
@@ -385,46 +583,153 @@ export function PrayerHubSection() {
                       </div>
 
                       <div>
-                        <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-muted)]">
-                          <Volume2 className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
-                          <span>اختر صوت المؤذن وجرّبه</span>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-muted)]">
+                            <Volume2 className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
+                            <span>أصوات المؤذنين (تُحفظ محلياً لتعمل فوراً)</span>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {cachedVoiceCount > 0 && (
+                              <span className="text-[11px] font-semibold text-[var(--accent)] tabular-nums">
+                                محفوظ: {toArabicDigits(cachedVoiceCount)}/{toArabicDigits(ADHAN_VOICES.length)} ({formatBytesAr(totalCachedBytes)})
+                              </span>
+                            )}
+                            {cachedVoiceCount < ADHAN_VOICES.length && (
+                              <button
+                                type="button"
+                                onClick={handleDownloadAllVoices}
+                                disabled={downloadingAll}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--accent)]/40 bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-white disabled:opacity-50"
+                              >
+                                {downloadingAll ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Download className="h-3 w-3" />
+                                )}
+                                <span>{downloadingAll ? 'جاري التحميل...' : 'تحميل الكل'}</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
+
                         <div className="mt-2 divide-y divide-[var(--hairline)] rounded-xl border border-[var(--hairline)]">
                           {ADHAN_VOICES.map((v) => {
                             const isSelected = voiceId === v.id;
-                            const isPlaying = previewingId === v.id;
+                            const isPlaying = previewingId === v.id && bufferingId !== v.id;
+                            const isBuffering = bufferingId === v.id;
+                            const cachedSize = cachedSizes[v.id];
+                            const isCached = cachedSize !== undefined;
+                            const progress = progressByVoice[v.id];
+                            const isDownloading = progress?.status === 'downloading';
+
                             return (
                               <div
                                 key={v.id}
-                                className={`flex items-center justify-between gap-3 px-4 py-2.5 transition-colors ${
-                                  isSelected ? 'bg-[var(--accent-soft)]/60' : ''
+                                className={`px-4 py-3 transition-colors ${
+                                  isSelected ? 'bg-[var(--accent-soft)]/50' : ''
                                 }`}
                               >
-                                <button
-                                  type="button"
-                                  onClick={() => selectVoice(v.id)}
-                                  className="flex flex-1 flex-col text-right"
-                                >
-                                  <span className="text-sm font-bold text-[var(--ink)]">
-                                    {v.nameAr}
-                                    {isSelected && (
-                                      <span className="mr-2 text-xs font-semibold text-[var(--accent)]">· مختار</span>
+                                <div className="flex items-center justify-between gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => selectVoice(v.id)}
+                                    className="flex min-w-0 flex-1 flex-col text-right"
+                                  >
+                                    <span className="flex flex-wrap items-center gap-2 text-sm font-bold text-[var(--ink)]">
+                                      <span>{v.nameAr}</span>
+                                      {isSelected && (
+                                        <span className="text-[11px] font-semibold text-[var(--accent)]">· مختار</span>
+                                      )}
+                                      {isCached && (
+                                        <span className="inline-flex items-center gap-1 rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent)]">
+                                          <CheckCircle2 className="h-3 w-3" />
+                                          <span>محفوظ {cachedSize > 0 ? `(${formatBytesAr(cachedSize)})` : 'محلياً'}</span>
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="text-xs text-[var(--ink-muted)]">{v.subtitleAr}</span>
+                                  </button>
+
+                                  <div className="flex shrink-0 items-center gap-1.5">
+                                    {!isCached ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => downloadVoiceOnly(v.id, v.url, v.nameAr)}
+                                        disabled={isDownloading}
+                                        title="تحميل وحفظ محلياً"
+                                        aria-label={`تحميل ${v.nameAr}`}
+                                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--accent-gold)]/50 bg-[var(--surface)] px-2.5 text-[11px] font-bold text-[var(--ink)] transition-colors hover:bg-[var(--accent-soft)] disabled:opacity-60"
+                                      >
+                                        {isDownloading ? (
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent)]" />
+                                        ) : (
+                                          <Download className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
+                                        )}
+                                        <span className="hidden sm:inline">
+                                          {isDownloading ? 'تحميل...' : 'حفظ'}
+                                        </span>
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteCachedVoice(v.id, v.url)}
+                                        title="حذف الملف المحفوظ"
+                                        aria-label={`حذف ${v.nameAr} من الذاكرة`}
+                                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--hairline)] bg-[var(--surface)] text-[var(--ink-muted)] transition-colors hover:text-[var(--ink)]"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
                                     )}
-                                  </span>
-                                  <span className="text-xs text-[var(--ink-muted)]">{v.subtitleAr}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => toggleAdhanVoicePreview(v.id, v.url)}
-                                  aria-label={isPlaying ? 'إيقاف المعاينة' : 'سماع الأذان'}
-                                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors ${
-                                    isPlaying
-                                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                                      : 'border-[var(--hairline)] bg-[var(--surface)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
-                                  }`}
-                                >
-                                  {isPlaying ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-                                </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleAdhanVoicePreview(v.id, v.url, v.nameAr)}
+                                      aria-label={
+                                        isPlaying
+                                          ? 'إيقاف المعاينة'
+                                          : isBuffering
+                                            ? 'إلغاء التحميل'
+                                            : 'سماع الأذان'
+                                      }
+                                      className={`inline-flex h-8 items-center justify-center gap-1 rounded-lg border px-2.5 text-[11px] font-bold transition-colors ${
+                                        isPlaying
+                                          ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                          : isBuffering
+                                            ? 'border-[var(--accent-gold)] bg-[var(--surface-subtle)] text-[var(--accent)]'
+                                            : 'border-[var(--hairline)] bg-[var(--surface)] text-[var(--accent)] hover:bg-[var(--accent-soft)]'
+                                      }`}
+                                    >
+                                      {isBuffering ? (
+                                        <>
+                                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                          <span className="hidden sm:inline">جارٍ الفتح</span>
+                                        </>
+                                      ) : isPlaying ? (
+                                        <>
+                                          <Square className="h-3 w-3" />
+                                          <span className="hidden sm:inline">إيقاف</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Play className="h-3.5 w-3.5" />
+                                          <span className="hidden sm:inline">استماع</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {progress && progress.status !== 'idle' && progress.status !== 'cached' && (
+                                  <div className="mt-2.5">
+                                    <AudioDownloadBar
+                                      progress={progress}
+                                      label={v.nameAr}
+                                      compact
+                                      onCancel={() => cancelVoiceDownload(v.id)}
+                                    />
+                                  </div>
+                                )}
                               </div>
                             );
                           })}
@@ -471,14 +776,12 @@ export function PrayerHubSection() {
                     غ
                   </text>
 
-                  {/* Rotating Qibla Pointer */}
                   <g
                     transform={`rotate(${needleRotation} 130 130)`}
                     style={{ transition: 'transform 0.25s ease-out' }}
                   >
                     <polygon points="130,36 119,130 141,130" fill="var(--accent)" />
                     <polygon points="130,224 123,130 137,130" fill="var(--accent-gold)" opacity="0.45" />
-                    {/* Small Kaaba square marker at tip */}
                     <rect x="122" y="42" width="16" height="16" rx="2" fill="#161A18" stroke="var(--accent-gold)" strokeWidth="1.5" />
                   </g>
 
@@ -587,6 +890,16 @@ export function PrayerHubSection() {
           )}
         </div>
       </div>
+
+      <ArabCityPickerModal
+        open={cityPickerOpen}
+        currentLabel={coords.label}
+        locating={locating}
+        onClose={() => setCityPickerOpen(false)}
+        onSelectPreset={handleSelectPreset}
+        onSelectCustomPlace={handleSelectCustomPlace}
+        onUseGps={handleUseGps}
+      />
     </section>
   );
 }

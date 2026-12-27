@@ -65,6 +65,8 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             Thread {
                 try {
                     val voice = AdhanVoice.fromId(voiceId)
+                    val localFile = AudioCacheManager.getCachedFile(context, voice.url)
+                    val dataSource = localFile?.absolutePath ?: voice.url
                     val mp = MediaPlayer().apply {
                         setAudioAttributes(
                             AudioAttributes.Builder()
@@ -72,7 +74,7 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                                 .build()
                         )
-                        setDataSource(voice.url)
+                        setDataSource(dataSource)
                         setOnPreparedListener { it.start() }
                         setOnCompletionListener {
                             it.release()
