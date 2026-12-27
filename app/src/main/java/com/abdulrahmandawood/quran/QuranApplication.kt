@@ -14,6 +14,5 @@ class QuranApplication : Application() {
         container = AppContainer(this)
         KhatmahReminderWorker.ensureChannel(this)
         QuranFirebaseMessagingService.ensureChannel(this)
-        QuranFirebaseMessagingService.subscribeToGeneralTopic(this)
     }
 }

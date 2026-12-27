@@ -26,7 +26,10 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +65,9 @@ fun DashboardScreen(
     onOpenPrayerTab: (subTab: Int) -> Unit,
     onOpenAdhkarTab: (subTab: Int) -> Unit,
     onOpenProgressTab: () -> Unit,
-    onOpenSadaqahDialog: () -> Unit
+    onOpenSadaqahDialog: () -> Unit,
+    systemNotificationsAllowed: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {}
 ) {
     val palette = LocalQuranPalette.current
     val nextPrayer = remember(timings) { IslamicCalendarHelper.nextPrayerInfo(timings.orderedPrayers) }
@@ -150,6 +155,53 @@ fun DashboardScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!systemNotificationsAllowed) {
+            item {
+                Surface(
+                    onClick = onRequestNotificationPermission,
+                    shape = RoundedCornerShape(18.dp),
+                    color = palette.goldSoft,
+                    border = BorderStroke(1.dp, palette.gold.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = palette.gold)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "فعّل الإشعارات والتنبيهات",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.textPrimary
+                                    )
+                                )
+                                Text(
+                                    text = "لتصلك تنبيهات الأذان والتحديثات الجديدة",
+                                    style = MaterialTheme.typography.labelSmall.copy(color = palette.textMuted)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = onRequestNotificationPermission,
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text("تفعيل", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }

@@ -65,7 +65,11 @@ fun ProgressAndMoreScreen(
     onSetKeepScreenOn: (Boolean) -> Unit,
     onSelectReciter: (Reciter) -> Unit,
     onStartOfflineDownload: () -> Unit,
-    onOpenSadaqahDialog: () -> Unit
+    onOpenSadaqahDialog: () -> Unit,
+    systemNotificationsAllowed: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
+    onSetPushNotificationsEnabled: (Boolean) -> Unit = {}
 ) {
     val palette = LocalQuranPalette.current
     var tab by remember { mutableIntStateOf(0) }
@@ -227,6 +231,10 @@ fun ProgressAndMoreScreen(
             2 -> SettingsScreen(
                 settings = settings,
                 cachedPageCount = cachedPageCount,
+                systemNotificationsAllowed = systemNotificationsAllowed,
+                onRequestNotificationPermission = onRequestNotificationPermission,
+                onOpenNotificationSettings = onOpenNotificationSettings,
+                onSetPushNotificationsEnabled = onSetPushNotificationsEnabled,
                 onSetTheme = onSetTheme,
                 onSetKeepScreenOn = onSetKeepScreenOn,
                 onSelectReciter = onSelectReciter,

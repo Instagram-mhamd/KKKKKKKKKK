@@ -12,6 +12,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.abdulrahmandawood.quran.MainActivity
 import com.abdulrahmandawood.quran.R
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -38,13 +41,7 @@ class QuranFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     private fun showNotification(context: Context, title: String, body: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
-        }
+        if (!hasNotificationPermission(context)) return
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureChannel(context, manager)
@@ -95,12 +92,61 @@ class QuranFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
-        fun subscribeToGeneralTopic(context: Context) {
+        fun hasNotificationPermission(context: Context): Boolean {
+            val runtimeOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+            val systemEnabled = runCatching {
+                NotificationManagerCompat.from(context).areNotificationsEnabled()
+            }.getOrDefault(true)
+            return runtimeOk && systemEnabled
+        }
+
+        fun openNotificationSettings(context: Context) {
             runCatching {
-                if (FirebaseApp.getApps(context).isNotEmpty()) {
-                    FirebaseMessaging.getInstance().subscribeToTopic(TOPIC_ALL_USERS)
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                context.startActivity(intent)
+            }.onFailure {
+                runCatching {
+                    val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(fallback)
                 }
             }
+        }
+
+        fun setGeneralTopicSubscription(context: Context, enabled: Boolean) {
+            runCatching {
+                if (FirebaseApp.getApps(context).isNotEmpty()) {
+                    val messaging = FirebaseMessaging.getInstance()
+                    if (enabled) {
+                        messaging.subscribeToTopic(TOPIC_ALL_USERS)
+                    } else {
+                        messaging.unsubscribeFromTopic(TOPIC_ALL_USERS)
+                    }
+                }
+            }
+        }
+
+        fun subscribeToGeneralTopic(context: Context) {
+            setGeneralTopicSubscription(context, true)
         }
     }
 }

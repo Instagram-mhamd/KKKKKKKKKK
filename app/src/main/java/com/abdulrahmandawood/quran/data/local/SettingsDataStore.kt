@@ -52,6 +52,7 @@ class SettingsDataStore(private val context: Context) {
         val OCC_MON_THU = booleanPreferencesKey("occ_mon_thu")
         val OCC_DHUL_HIJJAH = booleanPreferencesKey("occ_dhul_hijjah")
         val OCC_RAMADAN = booleanPreferencesKey("occ_ramadan")
+        val PUSH_NOTIFICATIONS_ENABLED = booleanPreferencesKey("push_notifications_enabled")
     }
 
     val settingsFlow: Flow<ReaderSettings> = context.dataStore.data.map { prefs ->
@@ -86,7 +87,8 @@ class SettingsDataStore(private val context: Context) {
             occasionWhiteDays = prefs[Keys.OCC_WHITE_DAYS] ?: true,
             occasionMonThu = prefs[Keys.OCC_MON_THU] ?: true,
             occasionDhulHijjah = prefs[Keys.OCC_DHUL_HIJJAH] ?: true,
-            occasionRamadan = prefs[Keys.OCC_RAMADAN] ?: true
+            occasionRamadan = prefs[Keys.OCC_RAMADAN] ?: true,
+            pushNotificationsEnabled = prefs[Keys.PUSH_NOTIFICATIONS_ENABLED] ?: true
         )
     }
 
@@ -184,6 +186,10 @@ class SettingsDataStore(private val context: Context) {
             it[Keys.OCC_DHUL_HIJJAH] = dhulHijjah
             it[Keys.OCC_RAMADAN] = ramadan
         }
+    }
+
+    suspend fun setPushNotificationsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PUSH_NOTIFICATIONS_ENABLED] = enabled }
     }
 }
 

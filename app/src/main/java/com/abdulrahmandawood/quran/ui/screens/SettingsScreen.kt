@@ -12,12 +12,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +42,10 @@ import com.abdulrahmandawood.quran.ui.theme.LocalQuranPalette
 fun SettingsScreen(
     settings: ReaderSettings,
     cachedPageCount: Int,
+    systemNotificationsAllowed: Boolean = true,
+    onRequestNotificationPermission: () -> Unit = {},
+    onOpenNotificationSettings: () -> Unit = {},
+    onSetPushNotificationsEnabled: (Boolean) -> Unit = {},
     onSetTheme: (QuranTheme) -> Unit,
     onSetKeepScreenOn: (Boolean) -> Unit,
     onSelectReciter: (Reciter) -> Unit,
@@ -54,6 +64,72 @@ fun SettingsScreen(
                 text = "الإعدادات وحول التطبيق",
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
             )
+        }
+
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = palette.surface,
+                border = BorderStroke(
+                    1.dp,
+                    if (systemNotificationsAllowed) palette.divider else palette.gold.copy(alpha = 0.7f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (systemNotificationsAllowed) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
+                            contentDescription = null,
+                            tint = if (systemNotificationsAllowed) palette.accent else palette.gold
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text("الإشعارات والتنبيهات", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            Text(
+                                text = if (systemNotificationsAllowed) "إذن الإشعارات مفعّل على هاتفك" else "إذن الإشعارات غير مفعّل بعد على هاتفك",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    color = if (systemNotificationsAllowed) palette.accent else palette.gold
+                                )
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("إشعارات وتحديثات التطبيق العامة", modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = settings.pushNotificationsEnabled,
+                            onCheckedChange = onSetPushNotificationsEnabled
+                        )
+                    }
+
+                    if (!systemNotificationsAllowed) {
+                        Button(
+                            onClick = onRequestNotificationPermission,
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.NotificationsActive, contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("تفعيل إذن الإشعارات الآن")
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenNotificationSettings,
+                        border = BorderStroke(1.dp, palette.divider),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("فتح إعدادات الإشعارات في الهاتف", color = palette.textPrimary)
+                    }
+                }
+            }
         }
 
         item {

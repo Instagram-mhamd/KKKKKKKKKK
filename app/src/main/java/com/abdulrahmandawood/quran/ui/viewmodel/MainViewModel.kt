@@ -12,6 +12,7 @@ import com.abdulrahmandawood.quran.core.util.CachedAudioProgress
 import com.abdulrahmandawood.quran.core.util.IslamicCalendarHelper
 import com.abdulrahmandawood.quran.core.util.KhatmahReminderWorker
 import com.abdulrahmandawood.quran.core.util.QuranConstants
+import com.abdulrahmandawood.quran.core.util.QuranFirebaseMessagingService
 import com.abdulrahmandawood.quran.domain.model.AchievementBadge
 import com.abdulrahmandawood.quran.domain.model.AdhanVoice
 import com.abdulrahmandawood.quran.domain.model.AdhkarReciter
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -148,6 +150,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshAdhanCacheStates()
         viewModelScope.launch {
             repository.ensureIndexSeeded()
+        }
+        viewModelScope.launch {
+            val enabled = settingsDataStore.settingsFlow.first().pushNotificationsEnabled
+            QuranFirebaseMessagingService.setGeneralTopicSubscription(getApplication(), enabled)
         }
         viewModelScope.launch {
             delay(350)
@@ -551,6 +557,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             settingsDataStore.setOccasionAlerts(whiteDays, monThu, dhulHijjah, ramadan)
             _toastMessage.value = "تم حفظ إعدادات تنبيهات المناسبات الهجرية"
+        }
+    }
+
+    fun setPushNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsDataStore.setPushNotificationsEnabled(enabled)
+            QuranFirebaseMessagingService.setGeneralTopicSubscription(getApplication(), enabled)
+            _toastMessage.value = if (enabled) {
+                "تم تفعيل استقبال الإشعارات والتحديثات العامة"
+            } else {
+                "تم إيقاف استقبال الإشعارات العامة"
+            }
         }
     }
 

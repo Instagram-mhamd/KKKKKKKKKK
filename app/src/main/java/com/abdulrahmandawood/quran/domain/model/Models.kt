@@ -189,7 +189,8 @@ data class ReaderSettings(
     val occasionWhiteDays: Boolean = true,
     val occasionMonThu: Boolean = true,
     val occasionDhulHijjah: Boolean = true,
-    val occasionRamadan: Boolean = true
+    val occasionRamadan: Boolean = true,
+    val pushNotificationsEnabled: Boolean = true
 )
 
 data class AudioPlaybackState(
