@@ -15,6 +15,7 @@ const rawFiles = import.meta.glob(
     '/gradle/wrapper/gradle-wrapper.properties',
     '/app/build.gradle.kts',
     '/app/proguard-rules.pro',
+    '/app/google-services.json',
     '/app/src/main/AndroidManifest.xml',
     '/app/src/main/res/**/*.xml',
     '/app/src/main/java/**/*.kt',

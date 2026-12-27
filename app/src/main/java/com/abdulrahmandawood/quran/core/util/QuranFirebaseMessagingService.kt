@@ -1,0 +1,106 @@
+package com.abdulrahmandawood.quran.core.util
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import com.abdulrahmandawood.quran.MainActivity
+import com.abdulrahmandawood.quran.R
+import com.google.firebase.FirebaseApp
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+
+class QuranFirebaseMessagingService : FirebaseMessagingService() {
+
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        subscribeToGeneralTopic(applicationContext)
+    }
+
+    override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        super.onMessageReceived(remoteMessage)
+        val title = remoteMessage.notification?.title
+            ?: remoteMessage.data["title"]
+            ?: getString(R.string.app_name)
+        val body = remoteMessage.notification?.body
+            ?: remoteMessage.data["body"]
+            ?: return
+
+        if (body.isBlank()) return
+        showNotification(applicationContext, title, body)
+    }
+
+    private fun showNotification(context: Context, title: String, body: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        ensureChannel(context, manager)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val requestCode = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            requestCode,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_quran)
+            .setColor(ContextCompat.getColor(context, R.color.emerald_primary))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        runCatching {
+            manager.notify(requestCode, notification)
+        }
+    }
+
+    companion object {
+        const val CHANNEL_ID = "general_announcements"
+        const val TOPIC_ALL_USERS = "all_users"
+
+        fun ensureChannel(context: Context, manager: NotificationManager? = null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val nm = manager
+                    ?: context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    context.getString(R.string.notification_channel_announcements),
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = context.getString(R.string.notification_channel_announcements_desc)
+                }
+                nm.createNotificationChannel(channel)
+            }
+        }
+
+        fun subscribeToGeneralTopic(context: Context) {
+            runCatching {
+                if (FirebaseApp.getApps(context).isNotEmpty()) {
+                    FirebaseMessaging.getInstance().subscribeToTopic(TOPIC_ALL_USERS)
+                }
+            }
+        }
+    }
+}

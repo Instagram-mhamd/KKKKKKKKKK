@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "494112691289",
+    "project_id": "abdulrahmandawood-quran",
+    "storage_bucket": "abdulrahmandawood-quran.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:494112691289:android:990187793ba95b56c14d48",
+        "android_client_info": {
+          "package_name": "com.abdulrahmandawood.quran"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCksu4jl37xLzVtTS915ijAfPT1lasoX4g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

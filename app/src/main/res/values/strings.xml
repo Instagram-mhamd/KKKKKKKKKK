@@ -4,4 +4,6 @@
     <string name="sadaqah_button">تم تطويره صدقة جارية من قبل ABDULRAHMAN DAWOOD</string>
     <string name="notification_channel_khatmah">تذكير الورد اليومي</string>
     <string name="notification_channel_khatmah_desc">إشعارات محلية يومية للتذكير بورد الختمة</string>
+    <string name="notification_channel_announcements">الإعلانات والتنبيهات العامة</string>
+    <string name="notification_channel_announcements_desc">إشعارات وتحديثات عامة من إدارة التطبيق</string>
 </resources>

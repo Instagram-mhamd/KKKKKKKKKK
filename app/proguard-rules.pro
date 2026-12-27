@@ -13,6 +13,7 @@
 }
 -keep class com.abdulrahmandawood.quran.core.util.KhatmahReminderWorker { *; }
 -keep class com.abdulrahmandawood.quran.core.util.AdhanAlarmReceiver { *; }
+-keep class com.abdulrahmandawood.quran.core.util.QuranFirebaseMessagingService { *; }
 
 # DataStore
 -keep class androidx.datastore.** { *; }
