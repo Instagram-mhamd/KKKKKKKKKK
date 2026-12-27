@@ -21,6 +21,7 @@ import {
   cardinalDirectionAr,
   distanceToKaabaKm,
   fetchPrayerTimings,
+  formatTime12HourAr,
   getHijriParts,
   getNextPrayerInfo,
   getUpcomingHijriOccasions,
@@ -506,8 +507,8 @@ export function PrayerHubSection() {
                               <p className="mt-1 text-2xl font-bold text-[var(--accent)]">{nextPrayer.nameAr}</p>
                               <p className="mt-0.5 text-xs text-[var(--ink-muted)]">{nextPrayer.remainingText}</p>
                             </div>
-                            <p className="font-mono text-3xl font-bold tabular-nums text-[var(--ink)]">
-                              {nextPrayer.timeStr}
+                            <p className="font-mono text-2xl font-bold tabular-nums text-[var(--ink)] sm:text-3xl">
+                              {formatTime12HourAr(nextPrayer.timeStr)}
                             </p>
                           </div>
                         </div>
@@ -524,7 +525,7 @@ export function PrayerHubSection() {
                               }`}
                             >
                               <span>{p.label}</span>
-                              <span className="font-mono tabular-nums">{p.time}</span>
+                              <span className="font-mono tabular-nums">{formatTime12HourAr(p.time)}</span>
                             </div>
                           );
                         })}

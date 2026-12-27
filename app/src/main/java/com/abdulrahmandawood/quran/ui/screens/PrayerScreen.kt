@@ -300,11 +300,11 @@ private fun PrayerTimingsTab(
                         verticalAlignment = Alignment.Bottom
                     ) {
                         Text(
-                            text = nextPrayer.second,
+                            text = IslamicCalendarHelper.formatTo12HourAr(nextPrayer.second),
                             style = MaterialTheme.typography.headlineLarge.copy(
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 36.sp
+                                fontSize = 32.sp
                             )
                         )
                         Text(
@@ -468,7 +468,7 @@ private fun PrayerTimingsTab(
                                 )
                             )
                             Text(
-                                text = time,
+                                text = IslamicCalendarHelper.formatTo12HourAr(time),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = if (isNext) FontWeight.Bold else FontWeight.SemiBold,

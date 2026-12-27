@@ -135,11 +135,11 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.bodyMedium.copy(color = Color.White.copy(alpha = 0.9f))
                             )
                             Text(
-                                text = nextPrayer.second,
+                                text = IslamicCalendarHelper.formatTo12HourAr(nextPrayer.second),
                                 style = MaterialTheme.typography.headlineLarge.copy(
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 34.sp
+                                    fontSize = 30.sp
                                 )
                             )
                         }

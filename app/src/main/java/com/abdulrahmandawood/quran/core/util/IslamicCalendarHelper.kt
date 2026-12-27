@@ -377,4 +377,20 @@ object IslamicCalendarHelper {
         val m = parts[1].toIntOrNull() ?: return null
         return h * 60 + m
     }
+
+    fun formatTo12HourAr(raw: String): String {
+        val clean = raw.trim().substringBefore(" ")
+        val parts = clean.split(":")
+        if (parts.size < 2) return raw
+        val h24 = parts[0].toIntOrNull() ?: return raw
+        val m = parts[1].toIntOrNull() ?: return raw
+        val period = if (h24 < 12) "ص" else "م"
+        val h12 = when {
+            h24 == 0 -> 12
+            h24 > 12 -> h24 - 12
+            else -> h24
+        }
+        val mm = m.toString().padStart(2, '0')
+        return "$h12:$mm $period"
+    }
 }

@@ -431,6 +431,18 @@ export function getNextPrayerInfo(timings: PrayerTimingsData): {
   };
 }
 
+export function formatTime12HourAr(raw: string): string {
+  const clean = raw.trim().split(' ')[0] ?? raw;
+  const parts = clean.split(':');
+  if (parts.length < 2) return raw;
+  const h24 = Number(parts[0]);
+  const m = Number(parts[1]);
+  if (Number.isNaN(h24) || Number.isNaN(m)) return raw;
+  const period = h24 < 12 ? 'ص' : 'م';
+  const h12 = h24 === 0 ? 12 : h24 > 12 ? h24 - 12 : h24;
+  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+}
+
 // ===== Local User Progress & Achievements Store =====
 const STATS_STORAGE_KEY = 'quran_user_stats_v1';
 const OCCASION_PREFS_KEY = 'quran_occasion_prefs_v1';
