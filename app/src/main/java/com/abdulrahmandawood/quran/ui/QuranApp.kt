@@ -147,10 +147,11 @@ fun QuranApp(viewModel: MainViewModel) {
 
     LaunchedEffect(showNotificationsDialog, settings.pushNotificationsEnabled) {
         if (showNotificationsDialog) {
-            firebaseReady = QuranFirebaseMessagingService.isFirebaseInitialized(context)
+            val initError = QuranFirebaseMessagingService.diagnoseFirebaseReason(context)
+            firebaseReady = initError == null
             systemNotificationsAllowed = QuranFirebaseMessagingService.hasNotificationPermission(context)
             if (!firebaseReady) {
-                fcmStatusText = "غير متصل بـ Firebase — تأكد من تحديث التطبيق"
+                fcmStatusText = initError ?: "غير متصل بـ Firebase"
                 fcmToken = null
             } else {
                 fcmStatusText = if (settings.pushNotificationsEnabled) "جاري التحقق من قناة all_users..." else "تم إيقاف الإشعارات العامة"

@@ -101,14 +101,23 @@ class QuranFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
-        fun isFirebaseInitialized(context: Context): Boolean {
-            return runCatching {
+        fun diagnoseFirebaseReason(context: Context): String? {
+            val resId = context.resources.getIdentifier("google_app_id", "string", context.packageName)
+            if (resId == 0) {
+                return "إعدادات google-services.json مفقودة من نسخة التطبيق"
+            }
+            return try {
                 if (FirebaseApp.getApps(context).isEmpty()) {
-                    FirebaseApp.initializeApp(context)
+                    val app = FirebaseApp.initializeApp(context)
+                    if (app == null) return "تعذر تهيئة FirebaseApp رغم وجود الإعدادات"
                 }
-                FirebaseApp.getApps(context).isNotEmpty()
-            }.getOrDefault(false)
+                if (FirebaseApp.getApps(context).isNotEmpty()) null else "تعذر تهيئة Firebase"
+            } catch (e: Throwable) {
+                e.localizedMessage ?: "خطأ أثناء تهيئة Firebase"
+            }
         }
+
+        fun isFirebaseInitialized(context: Context): Boolean = diagnoseFirebaseReason(context) == null
 
         fun hasNotificationPermission(context: Context): Boolean {
             val runtimeOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

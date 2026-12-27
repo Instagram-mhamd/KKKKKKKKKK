@@ -74,6 +74,14 @@ jobs:
             echo "ARTIFACT_NAME=AlQuranAlKareem-debug-apk" >> "$GITHUB_ENV"
           fi
 
+      - name: Verify Firebase config file
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::app/google-services.json is missing from the repository!"
+            exit 1
+          fi
+          echo "Verified app/google-services.json exists."
+
       - name: Build Android APK
         env:
           RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}

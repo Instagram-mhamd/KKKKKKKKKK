@@ -14,6 +14,11 @@
 -keep class com.abdulrahmandawood.quran.core.util.KhatmahReminderWorker { *; }
 -keep class com.abdulrahmandawood.quran.core.util.AdhanAlarmReceiver { *; }
 -keep class com.abdulrahmandawood.quran.core.util.QuranFirebaseMessagingService { *; }
+-keep public class com.google.firebase.provider.FirebaseInitProvider { *; }
+-keep class com.google.firebase.** { *; }
+-keep class com.google.android.gms.** { *; }
+-dontwarn com.google.firebase.**
+-dontwarn com.google.android.gms.**
 
 # DataStore
 -keep class androidx.datastore.** { *; }
