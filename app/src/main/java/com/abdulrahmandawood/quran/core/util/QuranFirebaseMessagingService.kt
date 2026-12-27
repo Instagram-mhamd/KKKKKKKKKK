@@ -43,7 +43,8 @@ class QuranFirebaseMessagingService : FirebaseMessagingService() {
             title = title,
             body = body,
             messageId = remoteMessage.messageId,
-            receivedAtMillis = sentTime
+            receivedAtMillis = sentTime,
+            commitSync = true
         )
         showNotification(applicationContext, title, body, remoteMessage.messageId, sentTime)
     }

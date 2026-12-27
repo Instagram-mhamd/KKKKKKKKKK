@@ -26,6 +26,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden|layoutDirection|locale"
             android:theme="@style/Theme.AlQuranAlKareem"
             android:windowSoftInputMode="adjustResize">
@@ -53,7 +54,7 @@
             android:name=".core.util.QuranFirebaseMessagingService"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.google.firebase.messaging.MESSAGING_EVENT" />
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
 

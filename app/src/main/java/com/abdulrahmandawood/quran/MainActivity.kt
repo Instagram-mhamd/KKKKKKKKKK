@@ -44,22 +44,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
+        NotificationInboxStore.syncFromActiveTray(this)
         intent ?: return
         val captured = NotificationInboxStore.captureFromIntent(this, intent)
         val wantsOpen = intent.getBooleanExtra(
             com.abdulrahmandawood.quran.core.util.QuranFirebaseMessagingService.EXTRA_OPEN_NOTIFICATIONS,
             false
-        )
+        ) || intent.hasExtra("google.message_id")
         if (captured || wantsOpen) {
             openNotificationsSignal.intValue += 1
             intent.removeExtra(com.abdulrahmandawood.quran.core.util.QuranFirebaseMessagingService.EXTRA_OPEN_NOTIFICATIONS)
             intent.removeExtra("gcm.notification.body")
             intent.removeExtra("gcm.notification.title")
+            intent.removeExtra("gcm.n.body")
+            intent.removeExtra("gcm.n.title")
             intent.removeExtra("body")
             intent.removeExtra("title")
             intent.removeExtra("message")
+            intent.removeExtra("alert")
             intent.removeExtra("google.message_id")
             intent.removeExtra("message_id")
+            intent.removeExtra("gcm.message_id")
             intent.removeExtra("google.sent_time")
         }
     }
