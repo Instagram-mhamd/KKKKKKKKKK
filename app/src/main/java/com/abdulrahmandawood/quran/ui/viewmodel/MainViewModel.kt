@@ -10,7 +10,9 @@ import com.abdulrahmandawood.quran.core.util.AdhanAlarmReceiver
 import com.abdulrahmandawood.quran.core.util.AudioCacheManager
 import com.abdulrahmandawood.quran.core.util.CachedAudioProgress
 import com.abdulrahmandawood.quran.core.util.IslamicCalendarHelper
+import com.abdulrahmandawood.quran.core.util.AppNotificationItem
 import com.abdulrahmandawood.quran.core.util.KhatmahReminderWorker
+import com.abdulrahmandawood.quran.core.util.NotificationInboxStore
 import com.abdulrahmandawood.quran.core.util.QuranConstants
 import com.abdulrahmandawood.quran.core.util.QuranFirebaseMessagingService
 import com.abdulrahmandawood.quran.domain.model.AchievementBadge
@@ -142,11 +144,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
+    val notifications: StateFlow<List<AppNotificationItem>> = NotificationInboxStore.items
+
     private var searchJob: Job? = null
     private var adhanPreviewPlayer: MediaPlayer? = null
     private var lastAutoTrackedPage: Int = -1
 
         init {
+        NotificationInboxStore.ensureLoaded(application)
         refreshAdhanCacheStates()
         viewModelScope.launch {
             repository.ensureIndexSeeded()
@@ -565,11 +570,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             settingsDataStore.setPushNotificationsEnabled(enabled)
             QuranFirebaseMessagingService.setGeneralTopicSubscription(getApplication(), enabled)
             _toastMessage.value = if (enabled) {
-                "تم تفعيل استقبال الإشعارات والتحديثات العامة"
+                "تم تفعيل الإشعارات"
             } else {
-                "تم إيقاف استقبال الإشعارات العامة"
+                "تم إيقاف الإشعارات"
             }
         }
+    }
+
+    fun refreshNotifications() {
+        NotificationInboxStore.refresh(getApplication())
+    }
+
+    fun markNotificationRead(id: String) {
+        NotificationInboxStore.markRead(getApplication(), id)
+    }
+
+    fun markAllNotificationsRead() {
+        NotificationInboxStore.markAllRead(getApplication())
+    }
+
+    fun deleteNotification(id: String) {
+        NotificationInboxStore.deleteById(getApplication(), id)
+    }
+
+    fun clearAllNotifications() {
+        NotificationInboxStore.clearAll(getApplication())
+        _toastMessage.value = "تم مسح جميع الإشعارات"
     }
 
     private fun computeUserStats(

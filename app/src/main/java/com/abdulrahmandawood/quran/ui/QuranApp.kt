@@ -6,7 +6,9 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,20 +18,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mosque
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelfImprovement
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -41,11 +42,8 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
@@ -60,9 +58,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -71,7 +68,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.abdulrahmandawood.quran.core.util.QuranFirebaseMessagingService
-import kotlinx.coroutines.delay
 import com.abdulrahmandawood.quran.ui.components.AudioPlayerBar
 import com.abdulrahmandawood.quran.ui.components.SadaqahJariyahButton
 import com.abdulrahmandawood.quran.ui.components.SadaqahJariyahDialog
@@ -80,11 +76,13 @@ import com.abdulrahmandawood.quran.ui.screens.BookmarksAndNotesScreen
 import com.abdulrahmandawood.quran.ui.screens.DashboardScreen
 import com.abdulrahmandawood.quran.ui.screens.HomeScreen
 import com.abdulrahmandawood.quran.ui.screens.MushafReaderScreen
+import com.abdulrahmandawood.quran.ui.screens.NotificationsScreen
 import com.abdulrahmandawood.quran.ui.screens.PrayerScreen
 import com.abdulrahmandawood.quran.ui.screens.ProgressAndMoreScreen
 import com.abdulrahmandawood.quran.ui.screens.SearchScreen
 import com.abdulrahmandawood.quran.ui.theme.LocalQuranPalette
 import com.abdulrahmandawood.quran.ui.viewmodel.MainViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class AppDestination(val labelAr: String) {
@@ -95,12 +93,16 @@ private enum class AppDestination(val labelAr: String) {
     PROGRESS("إنجازاتي"),
     SEARCH("بحث"),
     BOOKMARKS("فواصل"),
+    NOTIFICATIONS("الإشعارات"),
     READER("القراءة")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuranApp(viewModel: MainViewModel) {
+fun QuranApp(
+    viewModel: MainViewModel,
+    openNotificationsSignal: Int = 0
+) {
     val context = LocalContext.current
     val palette = LocalQuranPalette.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -130,48 +132,27 @@ fun QuranApp(viewModel: MainViewModel) {
     val showAudioBar by viewModel.showAudioBar.collectAsStateWithLifecycle()
     val audioState by viewModel.audioState.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val unreadNotifications = remember(notifications) { notifications.count { !it.isRead } }
 
     var destination by remember { mutableStateOf(AppDestination.DASHBOARD) }
     var prayerInitialSubTab by remember { mutableIntStateOf(0) }
     var adhkarInitialSubTab by remember { mutableIntStateOf(0) }
+    var progressInitialSubTab by remember { mutableIntStateOf(0) }
     var readerPage by remember { mutableIntStateOf(settings.lastReadPage) }
     var showSadaqahDialog by remember { mutableStateOf(false) }
-    var showNotificationsDialog by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboardManager.current
-    var fcmStatusText by remember { mutableStateOf("جاري التحقق من اتصال Firebase...") }
-    var fcmToken by remember { mutableStateOf<String?>(null) }
-    var firebaseReady by remember { mutableStateOf(QuranFirebaseMessagingService.isFirebaseInitialized(context)) }
     var systemNotificationsAllowed by remember {
         mutableStateOf(QuranFirebaseMessagingService.hasNotificationPermission(context))
     }
-
-    LaunchedEffect(showNotificationsDialog, settings.pushNotificationsEnabled) {
-        if (showNotificationsDialog) {
-            val initError = QuranFirebaseMessagingService.diagnoseFirebaseReason(context)
-            firebaseReady = initError == null
-            systemNotificationsAllowed = QuranFirebaseMessagingService.hasNotificationPermission(context)
-            if (!firebaseReady) {
-                fcmStatusText = initError ?: "غير متصل بـ Firebase"
-                fcmToken = null
-            } else {
-                fcmStatusText = if (settings.pushNotificationsEnabled) "جاري التحقق من قناة all_users..." else "تم إيقاف الإشعارات العامة"
-                QuranFirebaseMessagingService.fetchFcmToken(context) { token ->
-                    fcmToken = token
-                }
-                if (settings.pushNotificationsEnabled) {
-                    QuranFirebaseMessagingService.setGeneralTopicSubscription(context, true) { ok, err ->
-                        fcmStatusText = if (ok) {
-                            "متصل ومشترك في قناة all_users ✓"
-                        } else {
-                            "تعذر الاشتراك: ${err ?: "خطأ غير معروف"}"
-                        }
-                    }
-                }
-            }
-        }
-    }
     var permanentlyDeniedNotification by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    LaunchedEffect(openNotificationsSignal) {
+        if (openNotificationsSignal > 0) {
+            viewModel.refreshNotifications()
+            destination = AppDestination.NOTIFICATIONS
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -217,6 +198,7 @@ fun QuranApp(viewModel: MainViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 systemNotificationsAllowed = QuranFirebaseMessagingService.hasNotificationPermission(context)
+                viewModel.refreshNotifications()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -304,17 +286,21 @@ fun QuranApp(viewModel: MainViewModel) {
                         onClick = { destination = AppDestination.BOOKMARKS; scope.launch { drawerState.close() } }
                     )
                     NavigationDrawerItem(
-                        label = { Text("الإشعارات والتنبيهات") },
-                        selected = false,
+                        label = { Text("الإشعارات") },
+                        selected = destination == AppDestination.NOTIFICATIONS,
                         onClick = {
+                            destination = AppDestination.NOTIFICATIONS
                             scope.launch { drawerState.close() }
-                            showNotificationsDialog = true
                         }
                     )
                     NavigationDrawerItem(
                         label = { Text("إنجازاتي والختمة والإعدادات") },
                         selected = destination == AppDestination.PROGRESS,
-                        onClick = { destination = AppDestination.PROGRESS; scope.launch { drawerState.close() } }
+                        onClick = {
+                            progressInitialSubTab = 0
+                            destination = AppDestination.PROGRESS
+                            scope.launch { drawerState.close() }
+                        }
                     )
 
                     Spacer(modifier = Modifier.weight(1f))
@@ -345,37 +331,59 @@ fun QuranApp(viewModel: MainViewModel) {
                                     AppDestination.PROGRESS -> "إنجازاتي والمزيد"
                                     AppDestination.SEARCH -> "البحث في الآيات"
                                     AppDestination.BOOKMARKS -> "الفواصل والملاحظات"
+                                    AppDestination.NOTIFICATIONS -> "الإشعارات"
                                     AppDestination.READER -> ""
                                 },
                                 fontWeight = FontWeight.Bold
                             )
                         },
                         navigationIcon = {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(Icons.Default.Menu, contentDescription = "القائمة الجانبية")
+                            if (destination == AppDestination.NOTIFICATIONS) {
+                                IconButton(onClick = { destination = AppDestination.DASHBOARD }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                                }
+                            } else {
+                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                    Icon(Icons.Default.Menu, contentDescription = "القائمة الجانبية")
+                                }
                             }
                         },
                         actions = {
-                            IconButton(onClick = { showNotificationsDialog = true }) {
-                                Icon(
-                                    imageVector = if (systemNotificationsAllowed && settings.pushNotificationsEnabled) {
-                                        Icons.Default.NotificationsActive
-                                    } else {
-                                        Icons.Default.NotificationsOff
-                                    },
-                                    contentDescription = "الإشعارات",
-                                    tint = if (systemNotificationsAllowed && settings.pushNotificationsEnabled) {
-                                        palette.accent
-                                    } else {
-                                        palette.gold
+                            if (destination == AppDestination.NOTIFICATIONS) {
+                                IconButton(onClick = {
+                                    progressInitialSubTab = 2
+                                    destination = AppDestination.PROGRESS
+                                }) {
+                                    Icon(Icons.Outlined.Settings, contentDescription = "إعدادات الإشعارات")
+                                }
+                            } else {
+                                IconButton(onClick = {
+                                    viewModel.refreshNotifications()
+                                    destination = AppDestination.NOTIFICATIONS
+                                }) {
+                                    Box {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Notifications,
+                                            contentDescription = "الإشعارات",
+                                            tint = if (!systemNotificationsAllowed) palette.gold else palette.textPrimary
+                                        )
+                                        if (unreadNotifications > 0) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(palette.accent)
+                                            )
+                                        }
                                     }
-                                )
-                            }
-                            IconButton(onClick = { destination = AppDestination.SEARCH }) {
-                                Icon(Icons.Default.Search, contentDescription = "بحث")
-                            }
-                            IconButton(onClick = { destination = AppDestination.BOOKMARKS }) {
-                                Icon(Icons.Default.Bookmark, contentDescription = "فواصل")
+                                }
+                                IconButton(onClick = { destination = AppDestination.SEARCH }) {
+                                    Icon(Icons.Default.Search, contentDescription = "بحث")
+                                }
+                                IconButton(onClick = { destination = AppDestination.BOOKMARKS }) {
+                                    Icon(Icons.Default.Bookmark, contentDescription = "فواصل")
+                                }
                             }
                         }
                     )
@@ -421,7 +429,10 @@ fun QuranApp(viewModel: MainViewModel) {
                             )
                             NavigationBarItem(
                                 selected = destination == AppDestination.PROGRESS,
-                                onClick = { destination = AppDestination.PROGRESS },
+                                onClick = {
+                                    progressInitialSubTab = 0
+                                    destination = AppDestination.PROGRESS
+                                },
                                 icon = { Icon(Icons.Default.EmojiEvents, contentDescription = null) },
                                 label = { Text("إنجازاتي") }
                             )
@@ -553,7 +564,8 @@ fun QuranApp(viewModel: MainViewModel) {
                         systemNotificationsAllowed = systemNotificationsAllowed,
                         onRequestNotificationPermission = requestNotificationPermission,
                         onOpenNotificationSettings = { QuranFirebaseMessagingService.openNotificationSettings(context) },
-                        onSetPushNotificationsEnabled = { viewModel.setPushNotificationsEnabled(it) }
+                        onSetPushNotificationsEnabled = { viewModel.setPushNotificationsEnabled(it) },
+                        initialTab = progressInitialSubTab
                     )
 
                     AppDestination.SEARCH -> SearchScreen(
@@ -571,117 +583,19 @@ fun QuranApp(viewModel: MainViewModel) {
                         onDeleteBookmark = { viewModel.deleteBookmark(it) },
                         onDeleteNote = { viewModel.deleteNote(it) }
                     )
+
+                    AppDestination.NOTIFICATIONS -> NotificationsScreen(
+                        notifications = notifications,
+                        systemNotificationsAllowed = systemNotificationsAllowed,
+                        onRequestPermission = requestNotificationPermission,
+                        onMarkRead = { viewModel.markNotificationRead(it) },
+                        onMarkAllRead = { viewModel.markAllNotificationsRead() },
+                        onDelete = { viewModel.deleteNotification(it) },
+                        onClearAll = { viewModel.clearAllNotifications() }
+                    )
                 }
             }
         }
-    }
-
-    if (showNotificationsDialog) {
-        AlertDialog(
-            onDismissRequest = { showNotificationsDialog = false },
-            containerColor = palette.surface,
-            icon = {
-                Icon(
-                    imageVector = if (systemNotificationsAllowed) Icons.Default.NotificationsActive else Icons.Default.NotificationsOff,
-                    contentDescription = null,
-                    tint = if (systemNotificationsAllowed) palette.accent else palette.gold
-                )
-            },
-            title = {
-                Text(
-                    text = "إعدادات الإشعارات",
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = if (systemNotificationsAllowed) {
-                            "إذن الإشعارات مفعّل على جهازك."
-                        } else {
-                            "إذن الإشعارات غير مفعّل بعد على جهازك. اضغط الزر بالأسفل لتصلك إشعارات الأذان والتحديثات الجديدة."
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = if (systemNotificationsAllowed) palette.accent else palette.gold
-                        )
-                    )
-                    Text(
-                        text = fcmStatusText,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            color = if (firebaseReady && fcmStatusText.contains("✓")) palette.accent else palette.textMuted
-                        )
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "إشعارات وتحديثات التطبيق العامة",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Switch(
-                            checked = settings.pushNotificationsEnabled,
-                            onCheckedChange = { viewModel.setPushNotificationsEnabled(it) }
-                        )
-                    }
-                    if (!systemNotificationsAllowed) {
-                        Button(
-                            onClick = {
-                                showNotificationsDialog = false
-                                requestNotificationPermission()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("تفعيل إذن الإشعارات الآن")
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                val sent = QuranFirebaseMessagingService.sendLocalTestNotification(context)
-                                Toast.makeText(
-                                    context,
-                                    if (sent) "تم إرسال إشعار تجريبي محلي" else "تعذر الإظهار — تحقق من إذن الإشعارات",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("تجربة إشعار محلي الآن")
-                        }
-                    }
-                    if (fcmToken != null) {
-                        OutlinedButton(
-                            onClick = {
-                                clipboard.setText(AnnotatedString(fcmToken.orEmpty()))
-                                Toast.makeText(context, "تم نسخ رمز الجهاز للاختبار في Firebase", Toast.LENGTH_SHORT).show()
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("نسخ رمز الجهاز (FCM Token)")
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            showNotificationsDialog = false
-                            QuranFirebaseMessagingService.openNotificationSettings(context)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("فتح إعدادات الإشعارات في الهاتف")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showNotificationsDialog = false }) {
-                    Text("إغلاق")
-                }
-            }
-        )
     }
 
     if (showSadaqahDialog) {

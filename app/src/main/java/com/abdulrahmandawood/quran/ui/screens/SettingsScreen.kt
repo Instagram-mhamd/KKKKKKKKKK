@@ -85,9 +85,9 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
-                            Text("الإشعارات والتنبيهات", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            Text("الإشعارات", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                             Text(
-                                text = if (systemNotificationsAllowed) "إذن الإشعارات مفعّل على هاتفك" else "إذن الإشعارات غير مفعّل بعد على هاتفك",
+                                text = if (systemNotificationsAllowed) "مفعّلة على جهازك" else "موقوفة من إعدادات الجهاز",
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     color = if (systemNotificationsAllowed) palette.accent else palette.gold
                                 )
@@ -100,7 +100,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("إشعارات وتحديثات التطبيق العامة", modifier = Modifier.weight(1f))
+                        Text("إشعارات التطبيق", modifier = Modifier.weight(1f))
                         Switch(
                             checked = settings.pushNotificationsEnabled,
                             onCheckedChange = onSetPushNotificationsEnabled
@@ -116,7 +116,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Default.NotificationsActive, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("تفعيل إذن الإشعارات الآن")
+                            Text("تفعيل إذن الإشعارات")
                         }
                     }
 
@@ -126,7 +126,7 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("فتح إعدادات الإشعارات في الهاتف", color = palette.textPrimary)
+                        Text("إعدادات الإشعارات في الهاتف", color = palette.textPrimary)
                     }
                 }
             }

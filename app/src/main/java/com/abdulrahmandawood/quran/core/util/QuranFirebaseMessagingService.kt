@@ -37,14 +37,29 @@ class QuranFirebaseMessagingService : FirebaseMessagingService() {
             ?: return
 
         if (body.isBlank()) return
-        showNotification(applicationContext, title, body)
+        val sentTime = remoteMessage.sentTime.takeIf { it > 0L } ?: System.currentTimeMillis()
+        NotificationInboxStore.saveIncoming(
+            context = applicationContext,
+            title = title,
+            body = body,
+            messageId = remoteMessage.messageId,
+            receivedAtMillis = sentTime
+        )
+        showNotification(applicationContext, title, body, remoteMessage.messageId, sentTime)
     }
 
     companion object {
         const val CHANNEL_ID = "general_announcements"
         const val TOPIC_ALL_USERS = "all_users"
+        const val EXTRA_OPEN_NOTIFICATIONS = "open_notifications"
 
-        fun showNotification(context: Context, title: String, body: String): Boolean {
+        fun showNotification(
+            context: Context,
+            title: String,
+            body: String,
+            messageId: String? = null,
+            sentTime: Long = System.currentTimeMillis()
+        ): Boolean {
             if (!hasNotificationPermission(context)) return false
 
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -52,6 +67,11 @@ class QuranFirebaseMessagingService : FirebaseMessagingService() {
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_NOTIFICATIONS, true)
+                putExtra("title", title)
+                putExtra("body", body)
+                if (!messageId.isNullOrBlank()) putExtra("message_id", messageId)
+                putExtra("google.sent_time", sentTime)
             }
             val requestCode = (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
             val pendingIntent = PendingIntent.getActivity(

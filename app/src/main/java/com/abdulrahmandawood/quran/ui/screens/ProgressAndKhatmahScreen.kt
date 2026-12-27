@@ -69,10 +69,11 @@ fun ProgressAndMoreScreen(
     systemNotificationsAllowed: Boolean = true,
     onRequestNotificationPermission: () -> Unit = {},
     onOpenNotificationSettings: () -> Unit = {},
-    onSetPushNotificationsEnabled: (Boolean) -> Unit = {}
+    onSetPushNotificationsEnabled: (Boolean) -> Unit = {},
+    initialTab: Int = 0
 ) {
     val palette = LocalQuranPalette.current
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     Column(
         modifier = Modifier
